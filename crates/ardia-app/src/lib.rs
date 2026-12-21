@@ -226,6 +226,7 @@ pub use platform::spawn;
 #[path = "spawn.rs"]
 mod spawn_shared;
 pub mod state_files;
+mod stopped_loads;
 pub mod strip_follow;
 pub mod symbols;
 pub mod sync_engine;

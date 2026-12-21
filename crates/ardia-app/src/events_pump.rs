@@ -518,6 +518,7 @@ impl AppCoordinator {
                     ahead.pop_front();
                 }
             }
+            let event = self.keep_stopped_address(event);
             self.note_reader_event(&event);
             self.note_page_overlay(&event);
             self.note_media_event(&event);

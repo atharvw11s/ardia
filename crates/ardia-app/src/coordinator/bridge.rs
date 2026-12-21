@@ -130,6 +130,7 @@ pub(crate) struct EngineTabState {
     pub theme_stale: bool,
     pub home: super::TabHomeState,
     pub first_page: FirstPage,
+    pub opened_here: Option<crate::stopped_loads::OpenedHere>,
 }
 
 #[derive(Default)]
