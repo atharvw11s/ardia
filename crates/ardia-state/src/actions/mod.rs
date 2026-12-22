@@ -592,7 +592,7 @@ impl<'a> Tx<'a> {
                 tabs,
                 last_closes_window,
             } => {
-                self.close_tabs(&tabs, last_closes_window);
+                self.close_asked_tabs(&tabs, last_closes_window);
                 Ok(())
             }
             Action::CloseSyncedTabs { tabs } => {
