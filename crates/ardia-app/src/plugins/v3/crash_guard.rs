@@ -75,6 +75,12 @@ impl UnsavedLaunch {
         }
     }
 
+    pub fn without_plugins(&mut self) {
+        if let Some(launch) = self.marker.launches.last_mut() {
+            launch.plugins = false;
+        }
+    }
+
     pub fn mark_healthy(&self) -> bool {
         mark_healthy(&self.path, self.started_ms)
     }

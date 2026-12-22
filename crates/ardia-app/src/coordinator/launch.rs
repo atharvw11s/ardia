@@ -73,15 +73,13 @@ impl AppCoordinator {
         let me = self.weak();
         let posted = token.clone();
         let spawned = crate::counted::thread_under("ardia-plugins-v3-launch", token, move || {
-            let Launch { manager, active } = match loading.map(std::thread::JoinHandle::join) {
-                Some(Ok(launch)) => launch,
-                Some(Err(_)) => {
-                    log::error!(
-                        "the plugin loader stopped, so plugins stay off until the next launch"
-                    );
-                    return;
-                }
-                None => load(),
+            let loaded = match loading {
+                Some(loading) => loading.join(),
+                None => std::panic::catch_unwind(std::panic::AssertUnwindSafe(load)),
+            };
+            let Ok(Launch { manager, active }) = loaded else {
+                log::error!("the plugin loader stopped, so plugins stay off until the next launch");
+                return;
             };
             crate::plugins::after_update::take_quit_stops(&data_dir, &period);
             let decision = crate::plugins::v3::launch_safe_mode(asked, active, &data_dir);
@@ -120,7 +118,7 @@ impl AppCoordinator {
             return;
         }
         if ardia_ui::chrome_slots::latched() {
-            decision.reason.get_or_insert(SafeModeReason::Chord);
+            decision.pause_plugins(SafeModeReason::Chord);
         }
         manager.hold_until_launch_is_saved();
         let previous = self.plugins_v3.lock().replace(Arc::clone(&manager));

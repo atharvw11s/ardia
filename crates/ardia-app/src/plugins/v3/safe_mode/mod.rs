@@ -79,6 +79,13 @@ pub struct LaunchDecision {
     pub launch: UnsavedLaunch,
 }
 
+impl LaunchDecision {
+    pub fn pause_plugins(&mut self, reason: SafeModeReason) {
+        self.reason.get_or_insert(reason);
+        self.launch.without_plugins();
+    }
+}
+
 #[cfg(test)]
 impl LaunchDecision {
     pub fn saved(self) -> Option<SafeModeReason> {
@@ -133,6 +140,21 @@ mod tests {
         now_ms: u64,
     ) -> Option<SafeModeReason> {
         super::decide_with(data_dir, ask, plugins_active, now_ms).saved()
+    }
+
+    #[test]
+    fn crashes_after_safe_mode_was_asked_for_early_never_count() {
+        let data = tempfile::tempdir().expect("data");
+        let ask = LaunchAsk {
+            flag: false,
+            shift_held: false,
+        };
+        for now_ms in [1_000, 2_000] {
+            let mut decision = super::decide_with(data.path(), ask, true, now_ms);
+            decision.pause_plugins(SafeModeReason::Chord);
+            assert_eq!(decision.saved(), Some(SafeModeReason::Chord));
+        }
+        assert_eq!(decide_with(data.path(), ask, true, 3_000), None);
     }
 
     #[test]

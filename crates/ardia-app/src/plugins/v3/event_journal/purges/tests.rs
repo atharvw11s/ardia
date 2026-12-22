@@ -9,6 +9,8 @@ use crate::plugins::v3::host::storage::STORAGE_FOLDER;
 use crate::plugins::v3::launch_gap::LaunchGap;
 use crate::plugins::v3::test_support::{open_tab, open_window, profile_store};
 
+type Change = fn(&Browser);
+
 struct Browser {
     data: tempfile::TempDir,
     store: BrowserStore,
@@ -284,7 +286,7 @@ fn a_purge_stays_until_the_journal_is_rewritten() {
 
 #[test]
 fn a_saved_purge_and_a_listening_journal_drop_the_same_events() {
-    let changes: [(&str, fn(&Browser)); 4] = [
+    let changes: [(&str, Change); 4] = [
         ("clear own", |browser| browser.clear(OWN)),
         ("clear other", |browser| browser.clear(OTHER)),
         ("delete other", |browser| browser.delete(OTHER)),

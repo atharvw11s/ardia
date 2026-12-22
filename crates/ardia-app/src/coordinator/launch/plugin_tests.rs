@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Weak, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::coordinator::tests::unstarted_app_with;
 use crate::coordinator::{AppCoordinator, CoordinatorConfig};
 use crate::plugins::v3::safe_mode::SafeModeReason;
-use crate::plugins::v3::{Launch, crash_guard};
+use crate::plugins::v3::{Launch, Manager, crash_guard};
 use futures::executor::block_on;
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -15,6 +15,16 @@ const WAIT: Duration = Duration::from_secs(20);
 struct HeldLoader {
     release: mpsc::Sender<()>,
     released_in_time: Arc<AtomicBool>,
+    loaded: Arc<parking_lot::Mutex<Option<Weak<Manager>>>>,
+}
+
+impl HeldLoader {
+    fn manager_is_gone(&self) -> bool {
+        self.loaded
+            .lock()
+            .as_ref()
+            .is_some_and(|manager| manager.strong_count() == 0)
+    }
 }
 
 fn app(data: &Path) -> Arc<AppCoordinator> {
@@ -35,15 +45,20 @@ fn held_loader(app: &Arc<AppCoordinator>, data: &Path) -> (JoinHandle<Launch>, H
     let (release, held) = mpsc::channel();
     let released_in_time = Arc::new(AtomicBool::new(false));
     let released = Arc::clone(&released_in_time);
+    let loaded = Arc::new(parking_lot::Mutex::new(None));
+    let seen = Arc::clone(&loaded);
     let loading = std::thread::spawn(move || {
         released.store(held.recv_timeout(WAIT).is_ok(), Ordering::Release);
-        load()
+        let launch = load();
+        *seen.lock() = Some(Arc::downgrade(&launch.manager));
+        launch
     });
     (
         loading,
         HeldLoader {
             release,
             released_in_time,
+            loaded,
         },
     )
 }
@@ -53,14 +68,6 @@ fn pump_until(app: &AppCoordinator, what: &str, ready: impl Fn() -> bool) {
     while !ready() {
         assert!(Instant::now() < deadline, "never happened: {what}");
         app.pump();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-fn wait_for_the_posted_start(app: &AppCoordinator) {
-    let deadline = Instant::now() + WAIT;
-    while app.jobs.lock().is_empty() {
-        assert!(Instant::now() < deadline, "the loader never answered");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -127,8 +134,9 @@ fn plugins_that_arrive_after_quitting_never_start() {
     app.retire_plugins_v3();
     app.pump();
     held.release.send(()).expect("the loader still waits");
-    wait_for_the_posted_start(&app);
-    app.pump();
+    pump_until(&app, "the late plugins are dropped", || {
+        held.manager_is_gone()
+    });
     assert!(app.plugins_v3().is_none());
     assert!(!crash_guard::path(data.path()).exists());
 }
