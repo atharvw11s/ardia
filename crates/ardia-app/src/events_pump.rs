@@ -1593,8 +1593,8 @@ impl AppCoordinator {
             | EngineEvent::AutofillSuggestionsShown { .. }
             | EngineEvent::ContextMenuShown { .. }
             | EngineEvent::Responsive { .. } => {}
-            EngineEvent::NavigationBecameDownload { tab, .. } => {
-                self.close_little_page_that_became_download(tab);
+            EngineEvent::NavigationBecameDownload { tab, url } => {
+                self.little_page_became_download(tab, url);
             }
             EngineEvent::DocumentCommitted { tab: page } => {
                 self.page_committed_in_waiting_window(page);
