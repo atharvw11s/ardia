@@ -8789,7 +8789,10 @@ mod tests {
                     over_new_tab: Some(crate::coordinator::HomeOverNewTab::Committed(1)),
                 },
                 first_page: crate::coordinator::FirstPage::Committed,
-                opened_here: Some(crate::stopped_loads::OpenedHere::default()),
+                opened_here: Some(crate::stopped_loads::OpenedHere {
+                    page: ardia_engine::EngineTabId::from_raw(1).unwrap(),
+                    stopped_at: None,
+                }),
             };
             runtime.media_access = Some(ardia_engine::MediaAccess {
                 camera: true,

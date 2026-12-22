@@ -5,16 +5,16 @@ use ardia_state::tabs::{BLANK_ADDRESS, is_blank_address};
 
 use crate::coordinator::AppCoordinator;
 
-#[derive(Clone, Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenedHere {
-    page: Option<EngineTabId>,
-    stopped_at: Option<String>,
+    pub(crate) page: EngineTabId,
+    pub(crate) stopped_at: Option<String>,
 }
 
 impl AppCoordinator {
     pub(crate) fn note_page_opened_here(&self, tab: &TabId, page: EngineTabId) {
         self.bridge.lock().runtime_mut(tab).engine.opened_here = Some(OpenedHere {
-            page: Some(page),
+            page,
             stopped_at: None,
         });
     }
@@ -85,15 +85,12 @@ impl AppCoordinator {
     fn stopped_address(&self, tab: &TabId, page: EngineTabId) -> Option<String> {
         let bridge = self.bridge.lock();
         let opened = bridge.runtime(tab).engine.opened_here.as_ref()?;
-        opened
-            .stopped_at
-            .clone()
-            .filter(|_| opened.page == Some(page))
+        opened.stopped_at.clone().filter(|_| opened.page == page)
     }
 
     fn set_stopped_address(&self, tab: &TabId, page: EngineTabId, address: Option<String>) {
         if let Some(opened) = &mut self.bridge.lock().runtime_mut(tab).engine.opened_here
-            && opened.page == Some(page)
+            && opened.page == page
         {
             opened.stopped_at = address;
         }
@@ -127,6 +124,14 @@ mod tests {
     impl Loading {
         fn first_page(blank: &'static str) -> Self {
             let (app, mock) = plain_app();
+            Self::first_page_in(app, mock, blank)
+        }
+
+        fn first_page_in(
+            app: Arc<AppCoordinator>,
+            mock: Arc<MockBrowserEngine>,
+            blank: &'static str,
+        ) -> Self {
             let tab = app.active_tab().expect("active tab");
             let page = app.engine_tab(&tab).expect("bound tab");
             mock.set_pending_page(page, SITE, true).unwrap();
@@ -209,6 +214,27 @@ mod tests {
                 loading.app.pump();
                 assert!(loading.loads().is_empty(), "a loaded page reloads itself");
             }
+        }
+    }
+
+    #[test]
+    fn a_stopped_load_is_never_reported_as_a_visit() {
+        let _scope = crate::control_scope::ControlScope::isolated();
+        const WATCHER: u64 = 13_183;
+        for blank in ["", "about:blank"] {
+            let (app, mock) = plain_app();
+            crate::control_events::connected(
+                WATCHER,
+                Arc::new(parking_lot::Mutex::new(Box::new(std::io::sink()))),
+            );
+            app.control_subscribe(WATCHER, &serde_json::json!({"events": ["tab.navigated"]}))
+                .expect("subscribed");
+            let loading = Loading::first_page_in(app, mock, blank);
+            loading.stop();
+            assert_eq!(loading.url(), SITE, "{blank:?}");
+            let reported = crate::control_events::tests::last_reported_url(&loading.tab);
+            crate::control_events::closed(WATCHER);
+            assert_ne!(reported.as_deref(), Some(SITE), "{blank:?}");
         }
     }
 
