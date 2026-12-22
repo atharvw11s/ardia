@@ -94,7 +94,16 @@ cd ardia
 
 - [x] Fork created: `atharvw11s/ardia`  
 - [x] Zen metric sheet committed  
-- [ ] Map metrics into GPUI tab row + radius constants  
-- [ ] Compact 62px + edge reveal  
-- [ ] Floating center new-tab  
+- [x] Map metrics into GPUI tab row + radius constants (`ROW_GAP=2`, `ROW_RADIUS=14`, capsule row radius, compact control radius 8)  
+- [x] Floating center new-tab defaults (`newTabOpens=commandBar`, `newTabCommandBar=compact`)  
+- [ ] Compact 62px + edge reveal (Ardia already auto-hides; full Zen overlay still open)  
 - [ ] Windows smoke build / release under Sable branding  
+
+### Applied source defaults (this fork)
+
+| File | Change |
+|------|--------|
+| `crates/ardia-theme/src/layout.rs` | `ROW_RADIUS=14`, `ROW_GAP=2`, `row_radius = min(capsule(h), 14)`, compact toolbar radii use `CONTROL` (8) without 0.5 scale |
+| `crates/ardia-theme/src/theme_look.rs` | stock metrics alias sidebar constants |
+| `crates/ardia-state/src/settings.rs` | default new tab = command bar (compact) |
+| `crates/ardia-ui/src/onboarding/mock.rs` | `ROW_PITCH=36` |
