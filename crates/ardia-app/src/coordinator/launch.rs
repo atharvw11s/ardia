@@ -1,8 +1,10 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use super::{AppCoordinator, PLUGIN_START_MS, ShellEffect, platform};
 use crate::launch_open::LaunchWindow;
+use crate::plugins::v3::event_journal::purges::on_disk_within;
 use crate::plugins::v3::launch_gap::LaunchGap;
 use crate::plugins::v3::safe_mode::{self, LaunchDecision, SafeModeReason};
 use crate::plugins::v3::{Launch, Manager};
@@ -59,7 +61,9 @@ impl AppCoordinator {
     ) {
         let load = Launch::loader(self, data_dir, scratch);
         let asked = safe_mode::asked_at_launch(self.config.safe_mode, self.config.background);
-        let gap = LaunchGap::open(self.store());
+        let gap = LaunchGap::open(self.store(), data_dir);
+        *self.plugin_purge.lock() = Some(gap.purge_path().to_path_buf());
+        *self.plugin_gap.lock() = Some(gap);
         let token = crate::counted::token();
         let period = token
             .as_ref()
@@ -81,6 +85,9 @@ impl AppCoordinator {
             };
             crate::plugins::after_update::take_quit_stops(&data_dir, &period);
             let decision = crate::plugins::v3::launch_safe_mode(asked, active, &data_dir);
+            let Some(gap) = me.upgrade().and_then(|app| app.plugin_gap.lock().take()) else {
+                return;
+            };
             manager.start_journal_watch_from(gap);
             if let Some(app) = me.upgrade() {
                 app.post_effect_under(posted, move |app| app.start_plugins_v3(manager, decision));
@@ -89,6 +96,23 @@ impl AppCoordinator {
         if let Err(problem) = spawned {
             log::error!("plugins stay off until the next launch: {problem}");
         }
+    }
+
+    pub(crate) fn cleared_history_kept_from_plugins(
+        &self,
+        profile: &ardia_state::ProfileId,
+        wait: Duration,
+    ) -> futures::channel::oneshot::Receiver<bool> {
+        let state = self.store().snapshot();
+        let gap = self.plugin_gap.lock();
+        if let Some(gap) = gap.as_ref() {
+            gap.keep_cleared(&state, profile);
+        }
+        drop(gap);
+        let file = self.plugin_purge.lock().clone();
+        crate::counted::prepare_in_background(None, "ardia-plugin-purge", move || {
+            file.is_none_or(|file| on_disk_within(&file, wait))
+        })
     }
 
     fn start_plugins_v3(&self, manager: Arc<Manager>, mut decision: LaunchDecision) {

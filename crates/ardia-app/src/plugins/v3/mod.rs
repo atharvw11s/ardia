@@ -235,12 +235,7 @@ pub fn launch_safe_mode(
     active: bool,
     data_dir: &Path,
 ) -> safe_mode::LaunchDecision {
-    safe_mode::decide_with(
-        data_dir,
-        asked,
-        active,
-        ardia_shell::diagnostics::now_ms(),
-    )
+    safe_mode::decide_with(data_dir, asked, active, ardia_shell::diagnostics::now_ms())
 }
 
 fn begin_launch(manager: &Arc<Manager>, decision: safe_mode::LaunchDecision) -> bool {

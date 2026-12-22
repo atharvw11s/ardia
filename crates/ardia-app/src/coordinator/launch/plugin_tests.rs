@@ -8,6 +8,7 @@ use crate::coordinator::tests::unstarted_app_with;
 use crate::coordinator::{AppCoordinator, CoordinatorConfig};
 use crate::plugins::v3::safe_mode::SafeModeReason;
 use crate::plugins::v3::{Launch, crash_guard};
+use futures::executor::block_on;
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -143,5 +144,98 @@ fn plugins_that_arrive_during_a_quit_that_is_then_cancelled_are_kept() {
     held.release.send(()).expect("the loader still waits");
     pump_until(&app, "the plugins arrive", || app.plugins_v3().is_some());
     app.shutting_down.store(false, Ordering::Release);
+    app.retire_plugins_v3();
+}
+
+fn own_profile() -> ardia_state::ProfileId {
+    ardia_state::ProfileId::new(ardia_state::ids::DEFAULT_PROFILE_ID)
+}
+
+fn kept_from_plugins(app: &AppCoordinator, wait: Duration) -> bool {
+    block_on(app.cleared_history_kept_from_plugins(&own_profile(), wait)).unwrap_or(false)
+}
+
+fn clear_history(app: &AppCoordinator) {
+    app.store()
+        .dispatch(ardia_state::Action::ClearHistory {
+            profile: own_profile(),
+            since: None,
+            until: i64::MAX,
+        })
+        .expect("history clears");
+}
+
+#[test]
+fn a_clear_that_plugins_cannot_be_told_about_is_not_called_done() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let (loading, _held) = held_loader(&app, data.path());
+    app.start_plugins(data.path(), true, Some(loading));
+    let file = app.plugin_purge.lock().clone().expect("a purge file");
+    let refused = ardia_fs::durable::refuse_writes_to(&file);
+    clear_history(&app);
+    assert!(!kept_from_plugins(&app, Duration::from_millis(50)));
+    drop(refused);
+    assert!(kept_from_plugins(&app, WAIT));
+    assert!(file.exists());
+    app.retire_plugins_v3();
+}
+
+#[test]
+fn history_cleared_after_the_loader_crashed_still_reaches_the_next_launch() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let loading = std::thread::spawn(|| -> Launch { panic!("the loader crashed") });
+    app.start_plugins(data.path(), true, Some(loading));
+    assert!(app.plugin_gap.lock().is_some());
+    clear_history(&app);
+    assert!(kept_from_plugins(&app, WAIT));
+    let file = app.plugin_purge.lock().clone().expect("a purge file");
+    assert!(file.exists());
+    app.retire_plugins_v3();
+}
+
+#[test]
+fn a_clear_is_saved_even_while_another_thread_still_delivers_changes() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let (loading, _held) = held_loader(&app, data.path());
+    app.start_plugins(data.path(), true, Some(loading));
+    let (entered, delivering) = mpsc::channel();
+    let (release, held) = mpsc::channel::<()>();
+    let held = parking_lot::Mutex::new(held);
+    let _slow_listener = app.store().subscribe(
+        ardia_state::Interest::Topics(ardia_state::Topics::ALL),
+        move |_| {
+            let _ = entered.send(());
+            let _ = held.lock().recv_timeout(WAIT);
+        },
+    );
+    let other = Arc::clone(&app);
+    let delivery = std::thread::spawn(move || {
+        other
+            .store()
+            .dispatch(ardia_state::Action::RecordVisit {
+                profile: own_profile(),
+                url: "https://visited.example".into(),
+                title: "Visited".into(),
+                favicon: None,
+            })
+            .map(|_| ())
+    });
+    delivering.recv_timeout(WAIT).expect("a delivery starts");
+    clear_history(&app);
+    let kept = kept_from_plugins(&app, WAIT);
+    let saved = app
+        .plugin_purge
+        .lock()
+        .clone()
+        .is_some_and(|file| file.exists());
+    drop(release);
+    delivery.join().expect("no panic").expect("a visit");
+    assert!(kept && saved);
     app.retire_plugins_v3();
 }

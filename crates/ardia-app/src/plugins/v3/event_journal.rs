@@ -20,6 +20,9 @@ pub const MAX_JOURNAL_FILE_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_JOURNAL_LINE_BYTES: usize = 256 * 1024;
 const MAX_NAV_TITLE_BYTES: usize = 4 * 1024;
 const MAX_NAV_URL_BYTES: usize = 32 * 1024;
+pub mod purges;
+use purges::{OwedPurges, purge_navigations};
+
 const PURGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEFAULT_SINCE_LIMIT: usize = 500;
 pub const MAX_SINCE_LIMIT: usize = 2_000;
@@ -147,6 +150,8 @@ enum DiskOp {
         data_dir: PathBuf,
         profile: String,
     },
+    KeepStorageWipes(Vec<(PathBuf, purges::Purges)>),
+    Forget(Vec<PathBuf>),
     Flush(mpsc::Sender<()>),
 }
 
@@ -164,6 +169,7 @@ pub struct EventJournal {
     disk_tx: Mutex<Option<mpsc::Sender<DiskOp>>>,
     rewrite_dirty: Arc<AtomicBool>,
     pending_wipes: Arc<Mutex<Vec<(PathBuf, String)>>>,
+    owed_purges: Mutex<OwedPurges>,
 }
 
 fn non_private_window(state: &BrowserState, window: &ardia_state::WindowId) -> bool {
@@ -206,6 +212,10 @@ impl EventJournal {
                 }
             }
         }
+        let owed_purges = path
+            .as_ref()
+            .map(|_| OwedPurges::apply(data_dir, &mut events))
+            .unwrap_or_default();
         let earliest_seq = events.front().map_or(next_seq, |e| e.seq);
         Self {
             inner: Mutex::new(Inner {
@@ -219,6 +229,7 @@ impl EventJournal {
             disk_tx: Mutex::new(None),
             rewrite_dirty: Arc::new(AtomicBool::new(false)),
             pending_wipes: Arc::new(Mutex::new(Vec::new())),
+            owed_purges: Mutex::new(owed_purges),
         }
     }
 
@@ -235,6 +246,7 @@ impl EventJournal {
             disk_tx: Mutex::new(None),
             rewrite_dirty: Arc::new(AtomicBool::new(false)),
             pending_wipes: Arc::new(Mutex::new(Vec::new())),
+            owed_purges: Mutex::default(),
         }
     }
 
@@ -686,42 +698,6 @@ fn push_event(inner: &mut Inner, kind: &str, payload: Value) -> JournalEvent {
     entry
 }
 
-fn purge_navigations(
-    inner: &mut Inner,
-    profile_ids: &BTreeSet<String>,
-    engine_profiles: &BTreeSet<String>,
-) -> bool {
-    let before = inner.events.len();
-    inner.events.retain(|entry| {
-        if entry.kind != "navigation" {
-            return true;
-        }
-        let profile_id = entry
-            .payload
-            .get("profileId")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if profile_ids.contains(profile_id) {
-            return false;
-        }
-        let engine_profile = entry
-            .payload
-            .get("engineProfile")
-            .and_then(Value::as_str)
-            .unwrap_or(if profile_id == ardia_state::ids::DEFAULT_PROFILE_ID {
-                ""
-            } else {
-                profile_id
-            });
-        !engine_profiles.contains(engine_profile)
-    });
-    if inner.events.len() == before {
-        return false;
-    }
-    inner.earliest_seq = inner.events.front().map_or(inner.next_seq, |e| e.seq);
-    true
-}
-
 fn serialize_lines<'a>(events: impl Iterator<Item = &'a JournalEvent>) -> (Vec<String>, u64) {
     let mut lines = Vec::new();
     let mut bytes = 0u64;
@@ -847,6 +823,16 @@ fn run_disk_op(
                 if !guard.contains(&item) {
                     guard.push(item);
                 }
+            }
+        }
+        DiskOp::KeepStorageWipes(files) => {
+            if !rewrite_dirty.load(Ordering::Acquire) {
+                purges::keep_storage_wipes(files);
+            }
+        }
+        DiskOp::Forget(files) => {
+            if !rewrite_dirty.load(Ordering::Acquire) && pending_wipes.lock().is_empty() {
+                purges::forget(&files);
             }
         }
         DiskOp::Flush(done) => {

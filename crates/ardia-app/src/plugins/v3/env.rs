@@ -297,17 +297,15 @@ impl V3Env for CoordinatorV3Env {
 
     fn watch_updates(&self, changed: UpdateWatcher) -> Option<Guard> {
         self.with(|c| {
-            let subscription =
-                c.store()
-                    .subscribe(ardia_state::Interest::Topics(watched_topics()), move |update| {
-                        changed(StateUpdate {
-                            state: Arc::clone(&update.state),
-                            history_deleted_profiles: update
-                                .changes
-                                .history_deleted_profiles
-                                .clone(),
-                        });
+            let subscription = c.store().subscribe(
+                ardia_state::Interest::Topics(watched_topics()),
+                move |update| {
+                    changed(StateUpdate {
+                        state: Arc::clone(&update.state),
+                        history_deleted_profiles: update.changes.history_deleted_profiles.clone(),
                     });
+                },
+            );
             Box::new(subscription) as Guard
         })
     }

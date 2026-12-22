@@ -188,6 +188,8 @@ crates/ardia-app/src/plugins/v3/discovery.rs::read_manifest_text from crates/ard
 crates/ardia-app/src/plugins/v3/discovery.rs::read_manifest_text from load read_regular_capped the plugin's own files, read when the person changes its access (#13501)
 crates/ardia-app/src/plugins/v3/event_journal.rs::flush_until from crates/ardia-app/src/plugins/v3/manager_ops.rs::shutdown recv_timeout at quit, waits for plugins within a 4 s budget
 crates/ardia-app/src/plugins/v3/event_journal.rs::open from crates/ardia-app/src/plugins/v3/manager.rs::prepare metadata+open a false match: runs in the closure Launch::loader returns, on a plugin thread
+crates/ardia-app/src/plugins/v3/event_journal/purges.rs::apply from crates/ardia-app/src/plugins/v3/event_journal.rs::open read_dir+read_regular_capped a false match: runs in the closure Launch::loader returns, on a plugin thread
+crates/ardia-app/src/plugins/v3/event_journal/purges.rs::save_later from crates/ardia-app/src/plugins/v3/launch_gap.rs::save_purges save_later save_later hands the write to a worker; the caller writes only when no thread can start
 crates/ardia-app/src/plugins/v3/extension_access.rs::permissions from load metadata+open+read_to_end the plugin's own files, read when the person changes its access (#13501)
 crates/ardia-app/src/plugins/v3/grants.rs::load from crates/ardia-app/src/plugins/v3/manager.rs::prepare read_regular_capped a false match: runs in the closure Launch::loader returns, on a plugin thread
 crates/ardia-app/src/plugins/v3/image_loader/file.rs::load_bounded_file_bytes from crates/ardia-app/src/plugins/v3/image_loader.rs::load metadata+open+read_to_end runs inside the future Asset::load returns, which GPUI polls on its background executor
