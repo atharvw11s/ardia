@@ -138,7 +138,9 @@ jobs:
           [ -n "$env_lines" ]
           eval "$env_lines"
           found=0
+          manifests="$(git grep --cached -l '^\[package\.metadata\.verus\]' -- 'Cargo.toml' '*/Cargo.toml')"
           while IFS= read -r manifest; do
+            [ -n "$manifest" ] || continue
             if [ ! -f "$manifest" ]; then
               echo "::error::$manifest declares [package.metadata.verus] but is not in verus.yml sparse-checkout"
               exit 1
@@ -147,7 +149,7 @@ jobs:
             crate="$(dirname "$manifest")"
             echo "== $crate"
             (cd "$crate" && node "$GITHUB_WORKSPACE/.github/pdd-kit/trust-gate.mjs" verus --crate .)
-          done < <(git grep --cached -l '^\[package\.metadata\.verus\]' -- 'Cargo.toml' '*/Cargo.toml')
+          done <<<"$manifests"
           [ "$found" = 1 ]
       - if: ${{ success() && steps.pdd-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         continue-on-error: true

@@ -5608,6 +5608,6 @@ test("Verus and Kani use parallel checkouts and Verus caches tools with blobless
   assert.ok(rustupStart >= 0 && pddInstall >= 0 && rustupWait >= 0 && rustupExit > rustupWait);
   assert.ok(rustupStart < pddInstall && pddInstall < rustupWait);
   const verify = steps.find((s) => s.name === "Verify every Verus crate and require a justified trust account");
-  assert.match(verify.run, /git grep --cached -l '\^\\\[package\\\.metadata\\\.verus\\\]'/);
+  assert.match(verify.run, /manifests="\$\(git grep --cached -l '\^\\\[package\\\.metadata\\\.verus\\\]'/);
   assert.match(verify.run, /\[ ! -f "\$manifest" \]/);
 });
