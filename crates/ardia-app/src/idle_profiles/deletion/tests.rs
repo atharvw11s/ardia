@@ -8,10 +8,11 @@ use ardia_engine::{BrowserEngine as _, EngineError, MockBrowserEngine};
 use ardia_state::actions::Action;
 use ardia_state::persistence::DataDir;
 use ardia_state::persistence::session::{LoadOptions, SESSION};
-use ardia_state::profiles::Profile;
+use ardia_state::profiles::{Profile, WebkitData};
 use ardia_state::{BrowserState, BrowserStore, ContainerId, ProfileId};
 use ardia_theme::ProfileColor;
 use ardia_ui::popovers::tab_menu_extras::TAB_CONTAINERS;
+use ardia_ui::settings::DeletedData;
 use serde_json::json;
 
 use super::DELETE_PROFILE_DATA;
@@ -571,6 +572,184 @@ fn a_failed_save_deletes_nothing_says_so_once_and_tries_again() {
                 std::fs::write(&session, before).unwrap();
                 assert!(check_after_a_kill(&computer, "the save never worked"));
             }
+        }
+    }
+}
+
+#[test]
+fn a_launched_app_notes_webkit_data_only_when_the_stores_are_its_own() {
+    let _scope = ControlScope::isolated();
+    let _offering = crate::race_lab::offer_webkit();
+    for (own_stores, deletes, webkit) in [
+        (true, DeletedData::Everything, Some(WebkitData::Waiting)),
+        (false, DeletedData::AllButWebkit, None),
+    ] {
+        let computer = Computer::new(false);
+        let run = launch_with_webkit(&computer, own_stores, true);
+        let asked = run.app.data_deleted_with(&side());
+        assert_eq!(futures::executor::block_on(asked), Ok(deletes));
+        run.delete();
+        let state = run.app.store().snapshot();
+        let notes = state.persisted.data_to_delete.iter();
+        let parts: Vec<_> = notes.map(|note| note.webkit.clone()).collect();
+        assert_eq!(parts, [webkit]);
+        run.die();
+    }
+}
+
+fn launch_with_webkit(computer: &Computer, own_stores: bool, chromium_works: bool) -> Run {
+    let engine = Arc::new(MockBrowserEngine::started());
+    engine.set_service_handler(DELETE_PROFILE_DATA, move |_, _| {
+        if chromium_works {
+            Ok(json!({ "deleted": true }))
+        } else {
+            Err(EngineError::bad_argument("refused"))
+        }
+    });
+    let config = CoordinatorConfig {
+        data_dir: Some(computer.path("Ardia")),
+        scratch: true,
+        data_dir_from_env: own_stores,
+        app_version: Some("1.0".into()),
+        ..CoordinatorConfig::default()
+    };
+    let store = computer.open();
+    store.hold_saves();
+    let app = AppCoordinator::new(store, engine.clone(), config);
+    app.start();
+    Run { app, engine }
+}
+
+#[test]
+fn webkit_data_the_question_said_stays_is_no_error_but_a_failed_folder_is() {
+    let _scope = ControlScope::isolated();
+    let _offering = crate::race_lab::offer_webkit();
+    let refused = "Ardia couldn't delete the data of “side”. It's still on this computer";
+    for (chromium_works, told) in [(true, None), (false, Some(refused))] {
+        let computer = Computer::new(false);
+        let run = launch_with_webkit(&computer, false, chromium_works);
+        run.delete();
+        run.live(&computer, &Life::of(FOREVER));
+        assert_eq!(run.toasts(), Vec::from_iter(told));
+        let state = run.app.store().snapshot();
+        assert!(state.persisted.data_to_delete.is_empty());
+        run.die();
+    }
+}
+
+fn leave_webkit_part(computer: &Computer, part: WebkitData, chromium_done: bool) {
+    let store = computer.open();
+    store.set_removes_webkit_data(true);
+    store
+        .dispatch(Action::DeleteProfile { profile: side() })
+        .unwrap();
+    let note = store.snapshot().persisted.data_to_delete[0].clone();
+    store.note_webkit_data(&note, Some(part)).unwrap();
+    if chromium_done {
+        store.profile_data_deleted(&note).unwrap();
+    }
+    assert!(store.flush(WAIT));
+}
+
+#[test]
+fn a_launch_asks_webkit_nothing_until_its_attempt_is_saved() {
+    let _scope = ControlScope::isolated();
+    let _offering = crate::race_lab::offer_webkit();
+    for chromium_done in [false, true] {
+        let computer = Computer::new(false);
+        leave_webkit_part(&computer, WebkitData::Waiting, chromium_done);
+        let run = launch_with_webkit(&computer, true, true);
+        for _ in 0..3 {
+            run.pump();
+            let state = run.app.store().snapshot();
+            let part = state.persisted.data_to_delete[0].webkit.clone();
+            assert!(
+                matches!(&part, Some(WebkitData::Trying(build)) if build.starts_with("1.0 on ")),
+                "{part:?}"
+            );
+        }
+        run.die();
+        let saved = computer.saved().persisted.data_to_delete.clone();
+        assert_eq!(saved[0].webkit, Some(WebkitData::Waiting));
+    }
+}
+
+#[test]
+fn webkit_data_said_to_stay_while_the_attempt_is_being_saved_is_kept() {
+    let _scope = ControlScope::isolated();
+    let _offering = crate::race_lab::offer_webkit();
+    let computer = Computer::new(false);
+    leave_webkit_part(&computer, WebkitData::Waiting, false);
+    let run = launch_with_webkit(&computer, true, true);
+    run.pump();
+    let store = run.app.store();
+    let mut state = (*store.snapshot()).clone();
+    let note = &mut Arc::make_mut(&mut state.persisted).data_to_delete[0];
+    assert!(matches!(note.webkit, Some(WebkitData::Trying(_))));
+    note.whole_folder = false;
+    note.webkit = None;
+    store.replace(state);
+    run.live(&computer, &Life::of(FOREVER));
+    let kept = "Ardia couldn't delete the data of “side”. It's still on this computer";
+    assert_eq!(run.toasts(), [kept]);
+    run.die();
+}
+
+#[test]
+fn webkit_data_a_later_question_said_stays_is_kept_at_the_next_launch() {
+    let _scope = ControlScope::isolated();
+    let _offering = crate::race_lab::offer_webkit();
+    for chromium_done in [false, true] {
+        let computer = Computer::new(false);
+        leave_webkit_part(&computer, WebkitData::Waiting, chromium_done);
+        computer.edit(|state| {
+            Arc::make_mut(&mut state.persisted).data_to_delete[0].whole_folder = false;
+        });
+        let run = launch_with_webkit(&computer, true, true);
+        run.pump();
+        let state = run.app.store().snapshot();
+        let mut notes = state.persisted.data_to_delete.iter();
+        assert!(notes.all(|note| note.webkit.is_none()));
+        run.live(&computer, &Life::of(FOREVER));
+        assert_eq!(run.toasts(), Vec::<String>::new());
+        run.die();
+        assert!(computer.path("Chromium").exists());
+    }
+}
+
+#[test]
+fn a_launch_that_died_removing_webkit_data_is_told_of_once_in_a_window_on_screen() {
+    let _scope = ControlScope::isolated();
+    let _offering = crate::race_lab::offer_webkit();
+    let told = "Some data of “side” is still on this computer. Ardia will try to delete it again after an update";
+    let system = crate::telemetry::os_version().unwrap_or_default();
+    let build = format!("1.0 on {system}");
+    for chromium_done in [false, true] {
+        let computer = Computer::new(false);
+        leave_webkit_part(&computer, WebkitData::Trying(build.clone()), chromium_done);
+        for launch in 0..4 {
+            let run = launch_with_webkit(&computer, true, true);
+            let off_screen = launch == 0;
+            if off_screen {
+                let windows = run.app.store().snapshot().window_order.to_vec();
+                assert!(!windows.is_empty());
+                run.app.held_windows.lock().extend(windows);
+            }
+            run.live(&computer, &Life::of(FOREVER));
+            let expected = (launch == 1).then(|| told.to_owned());
+            assert_eq!(run.toasts(), Vec::from_iter(expected), "launch {launch}");
+            run.die();
+            let saved = computer.saved().persisted.data_to_delete.clone();
+            let parts: Vec<_> = saved
+                .iter()
+                .map(|note| (note.chromium_done, note.webkit.clone()))
+                .collect();
+            let part = if off_screen {
+                WebkitData::Trying(build.clone())
+            } else {
+                WebkitData::Told(build.clone())
+            };
+            assert_eq!(parts, [(true, Some(part))], "launch {launch}");
         }
     }
 }

@@ -151,13 +151,29 @@ pub struct ProfileDataToDelete {
         deserialize_with = "json::true_flag"
     )]
     pub chromium_done: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webkit: Option<WebkitData>,
     #[serde(flatten)]
     pub extra: Fields,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WebkitData {
+    Waiting,
+    Trying(String),
+    Told(String),
+    #[serde(untagged)]
+    Newer(Value),
+}
+
 impl ProfileDataToDelete {
-    pub(crate) fn is_same_deletion(&self, other: &Self) -> bool {
+    pub fn is_same_deletion(&self, other: &Self) -> bool {
         self.profile == other.profile && self.data == other.data
+    }
+
+    pub(crate) fn is_done(&self) -> bool {
+        self.chromium_done && self.webkit.is_none() && self.extra.is_empty()
     }
 
     pub(crate) fn rows(saved: Option<Value>) -> Vec<Self> {

@@ -296,6 +296,7 @@ pub(super) fn shoot_the_question_before_deleting_a_profile() {
             ("default", false, true),
             ("shared-with-containers", true, true),
             ("shared-without-containers", true, false),
+            ("webkit-stays", false, true),
         ] {
             let mut shot = settings_shot(language, Pane::Profiles);
             let default = ardia_state::ProfileId::default_profile();
@@ -323,7 +324,10 @@ pub(super) fn shoot_the_question_before_deleting_a_profile() {
             }
             let asked = if name == "default" { default } else { work };
             let deleted = shot.host.data_deleted_with(&asked).try_recv();
-            let deleted = deleted.expect("the mock answers").expect("at once");
+            let deleted = match name {
+                "webkit-stays" => ardia_ui::settings::DeletedData::AllButWebkit,
+                _ => deleted.expect("the mock answers").expect("at once"),
+            };
             let question =
                 ardia_ui::settings::delete_profile_question(&state.profiles[&asked].name, deleted);
             shot.cx.update(ardia_ui::alert::install_prompt_builder);
@@ -337,6 +341,40 @@ pub(super) fn shoot_the_question_before_deleting_a_profile() {
             shot.save(&format!("delete-profile-{name}-{language}"), 0, 2000);
             drop(answer);
         }
+    }
+    ardia_ui::i18n::set(ardia_ui::i18n::Locale::English);
+}
+
+pub(super) fn shoot_the_note_that_a_deleted_profiles_data_is_left() {
+    use ardia_ui::i18n::Locale;
+    for (language, locale) in [
+        ("en", Locale::English),
+        ("zh-Hans", Locale::SimplifiedChinese),
+    ] {
+        ardia_ui::i18n::set(locale);
+        let mut shot = Shot::open(|host, window| {
+            host.dispatch(Action::UpdateSettings {
+                patch: SettingsPatch::new()
+                    .set("appearance", "light")
+                    .set("language", language),
+                from_sync: false,
+            });
+            let now = ardia_state::store::now_ms();
+            let message = ardia_ui::settings::data_waits_for_update("Work");
+            host.dispatch(Action::PushToast {
+                window: window.clone(),
+                toast: ardia_state::windows::Toast {
+                    id: ardia_ui::popovers::toast::next_toast_id(),
+                    kind: ardia_state::windows::ToastKind::Info,
+                    message,
+                    action: None,
+                    icon: None,
+                    created_at: now,
+                    expires_at: Some(now + 60_000),
+                },
+            });
+        });
+        shot.save(&format!("deleted-data-left-{language}"), 0, 2000);
     }
     ardia_ui::i18n::set(ardia_ui::i18n::Locale::English);
 }

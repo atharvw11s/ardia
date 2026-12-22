@@ -23,6 +23,7 @@ impl MockUiHost {
             key.is_empty(),
             shared,
             has_containers,
+            false,
         ));
         reply
     }

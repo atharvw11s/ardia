@@ -1,5 +1,5 @@
 use super::*;
-use crate::profiles::ProfileDataToDelete;
+use crate::profiles::{ProfileDataToDelete, WebkitData};
 use crate::store::BrowserStore;
 
 impl BrowserState {
@@ -7,11 +7,14 @@ impl BrowserState {
         let profile = self.profiles.get(id)?;
         let data = self.engine_profile(id);
         let mut others = self.profiles.keys().filter(|other| *other != id);
+        let whole_folder = !others.any(|other| self.engine_profile(other) == data);
         Some(ProfileDataToDelete {
             profile: id.clone(),
             name: profile.name.clone(),
             containers: profile.containers.iter().map(|c| c.id.clone()).collect(),
-            whole_folder: !others.any(|other| self.engine_profile(other) == data),
+            whole_folder,
+            webkit: (whole_folder && self.removes_webkit_data && !data.is_empty())
+                .then_some(WebkitData::Waiting),
             data,
             chromium_done: false,
             extra: Default::default(),
@@ -30,6 +33,9 @@ impl Tx<'_> {
             old.containers.retain(|id| !new.containers.contains(id));
             new.containers.append(&mut old.containers);
             new.extra = old.extra;
+            if new.whole_folder {
+                new.webkit = old.webkit.or(new.webkit);
+            }
         }
         if new.whole_folder || !new.containers.is_empty() || !new.extra.is_empty() {
             notes.push(new);
@@ -47,10 +53,27 @@ impl Tx<'_> {
                 left.containers
                     .retain(|id| !finished.containers.contains(id));
                 left.chromium_done = left.containers.is_empty();
-                !left.chromium_done || !left.extra.is_empty()
+                !left.is_done()
             });
             self.out.changes.note(Topics::PROFILES, false);
         }
+    }
+
+    fn webkit_data(
+        &mut self,
+        of: &ProfileDataToDelete,
+        now: Option<WebkitData>,
+    ) -> Result<(), ActionError> {
+        let notes = &mut Arc::make_mut(&mut self.s.persisted).data_to_delete;
+        let may_note = |left: &ProfileDataToDelete| left.whole_folder || now.is_none();
+        let note = notes
+            .iter_mut()
+            .find(|left| left.is_same_deletion(of) && may_note(left));
+        note.ok_or_else(|| ActionError::NoProfile(of.profile.to_string()))?
+            .webkit = now;
+        notes.retain(|left| !left.is_same_deletion(of) || !left.is_done());
+        self.out.changes.note(Topics::PROFILES, false);
+        Ok(())
     }
 }
 
@@ -62,14 +85,35 @@ impl BrowserStore {
         })
         .map(drop)
     }
+
+    pub fn note_webkit_data(
+        &self,
+        of: &ProfileDataToDelete,
+        now: Option<WebkitData>,
+    ) -> Result<(), ActionError> {
+        self.dispatch_batch_with(|tx| tx.webkit_data(of, now))
+            .map(drop)
+    }
+
+    pub fn set_removes_webkit_data(&self, removes: bool) {
+        if self.read(|state| state.removes_webkit_data != removes) {
+            let _ = self.dispatch_batch_with(|tx| {
+                tx.s.removes_webkit_data = removes;
+                tx.out.changes.note(Topics::LIVE, true);
+                Ok(())
+            });
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::ids::IdGen;
     use crate::persistence::session::{LoadOptions, session_from_doc};
+    use crate::profiles::WebkitData;
     use crate::{BrowserState, BrowserStore, ContainerId, ProfileId, actions::Action};
     use serde_json::{Value, json};
+    use std::sync::Arc;
 
     fn reloaded(store: &BrowserStore) -> BrowserState {
         let state = store.snapshot();
@@ -146,6 +190,115 @@ mod tests {
     }
 
     #[test]
+    fn webkit_data_is_noted_with_the_deletion_and_the_note_outlives_either_part() {
+        let ids = ["work", "side", "alias"].map(ProfileId::new);
+        for (removes, chromium_first) in [(false, true), (true, true), (true, false)] {
+            let store = BrowserStore::in_memory(BrowserState::default(), IdGen::new(1));
+            store.set_removes_webkit_data(removes);
+            assert_eq!(store.snapshot().removes_webkit_data, removes);
+            for id in ids.iter().chain([&ProfileId::default_profile()]) {
+                let _ = store.dispatch(Action::CreateProfileAs {
+                    id: id.clone(),
+                    name: id.to_string(),
+                    color: None,
+                    icon: None,
+                });
+            }
+            let [work, side, alias] = &ids;
+            store
+                .dispatch(Action::ShareProfileData {
+                    profile: alias.clone(),
+                    with: side.clone(),
+                })
+                .unwrap();
+            for profile in [work, alias, &ProfileId::default_profile()] {
+                let profile = profile.clone();
+                store.dispatch(Action::DeleteProfile { profile }).unwrap();
+            }
+            let note_of = |id: &ProfileId| {
+                let state = reloaded(&store);
+                let mut notes = state.persisted.data_to_delete.iter();
+                notes.find(|left| left.profile == *id).cloned()
+            };
+            let webkit = |id: &ProfileId| note_of(id)?.webkit;
+            assert_eq!(webkit(work), removes.then_some(WebkitData::Waiting));
+            assert_eq!(webkit(alias), None);
+            assert_eq!(webkit(&ProfileId::default_profile()), None);
+            if !removes {
+                continue;
+            }
+            let note = note_of(work).unwrap();
+            let trying = WebkitData::Trying("1.0 on 26.7".into());
+            store.note_webkit_data(&note, Some(trying.clone())).unwrap();
+            assert_eq!(webkit(work), Some(trying));
+            for chromium in [chromium_first, !chromium_first] {
+                assert!(note_of(work).is_some());
+                if chromium {
+                    store.profile_data_deleted(&note).unwrap();
+                } else {
+                    store.note_webkit_data(&note, None).unwrap();
+                }
+            }
+            assert!(note_of(work).is_none());
+            assert!(store.note_webkit_data(&note, None).is_err());
+        }
+    }
+
+    #[test]
+    fn deleting_a_profile_again_keeps_the_webkit_part_its_first_note_still_owes() {
+        let trying = WebkitData::Trying("1.0 on 26.7".into());
+        let owed = [WebkitData::Waiting, trying, WebkitData::Newer(json!(3))];
+        for (owed, removes) in owed.iter().flat_map(|owed| [(owed, false), (owed, true)]) {
+            for data in ["work", "other"] {
+                let store = BrowserStore::in_memory(BrowserState::default(), IdGen::new(1));
+                store.set_removes_webkit_data(true);
+                let work = ProfileId::new("work");
+                for id in [&ProfileId::default_profile(), &work] {
+                    let _ = store.dispatch(Action::CreateProfileAs {
+                        id: id.clone(),
+                        name: id.to_string(),
+                        color: None,
+                        icon: None,
+                    });
+                }
+                let mut again = (*store.snapshot().profiles[&work]).clone();
+                let delete = || {
+                    let profile = work.clone();
+                    store.dispatch(Action::DeleteProfile { profile }).unwrap();
+                };
+                delete();
+                let first = store.snapshot().persisted.data_to_delete[0].clone();
+                store.profile_data_deleted(&first).unwrap();
+                store.note_webkit_data(&first, Some(owed.clone())).unwrap();
+
+                again.data_id = (data != "work").then(|| data.to_owned());
+                let mut state = reloaded(&store);
+                state.removes_webkit_data = removes;
+                Arc::make_mut(&mut state.profiles).insert(work.clone(), Arc::new(again));
+                Arc::make_mut(&mut state.profile_order).push(work.clone());
+                store.replace(state);
+                delete();
+                let state = reloaded(&store);
+                let notes = state.persisted.data_to_delete.iter();
+                let mut left: Vec<_> = notes
+                    .map(|left| (left.data.as_str(), left.webkit.clone()))
+                    .collect();
+                left.sort_by_key(|(data, _)| *data != "work");
+                let mut expected = vec![("work", Some(owed.clone()))];
+                if data == "other" {
+                    expected.push(("other", removes.then_some(WebkitData::Waiting)));
+                }
+                assert_eq!(left, expected);
+                for note in &state.persisted.data_to_delete {
+                    store.note_webkit_data(note, None).unwrap();
+                    store.profile_data_deleted(note).unwrap();
+                }
+                assert!(reloaded(&store).persisted.data_to_delete.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn a_part_only_a_newer_build_knows_stays_in_the_note_when_this_builds_part_is_done() {
         let store = BrowserStore::in_memory(BrowserState::default(), IdGen::new(1));
         let state = store.snapshot();
@@ -154,7 +307,7 @@ mod tests {
             { "profile": "known", "data": "known", "name": "Known", "containers": ["known-work"] },
             {
                 "profile": "newer", "data": "newer", "name": "Newer", "containers": ["newer-work"],
-                "webkit": { "trying": "9.9 on 99" }
+                "webkit": { "queued": 3 }, "later": true
             }
         ]);
         let Value::Object(doc) = saved.clone() else {
@@ -218,7 +371,7 @@ mod tests {
                 let old = |data: &str| {
                     json!({
                         "profile": "side", "data": data, "name": "Old",
-                        "containers": ["old-one", "side-work"], "webkit": "waiting"
+                        "containers": ["old-one", "side-work"], "webkit": "waiting", "later": 1
                     })
                 };
                 for (earlier, same_folder) in [(data, true), ("elsewhere", false)] {
@@ -259,7 +412,10 @@ mod tests {
                         if !with_containers {
                             left.push(json!("side-work"));
                         }
-                        new["webkit"] = json!("waiting");
+                        new["later"] = json!(1);
+                        if !shared {
+                            new["webkit"] = json!("waiting");
+                        }
                         json!([new])
                     } else if !needed {
                         json!([old(earlier)])
@@ -274,20 +430,31 @@ mod tests {
 
     #[test]
     fn a_later_deletion_that_keeps_the_data_takes_back_an_earlier_whole_deletion() {
-        let old = |containers: Value| {
+        let old = |containers: Value, webkit: &Value| {
             json!({
                 "profile": "side", "data": "work", "name": "Old",
-                "containers": containers, "wholeFolder": true
+                "containers": containers, "wholeFolder": true, "webkit": webkit
             })
         };
-        for (left, expected) in [
+        let webkit = [
+            json!("waiting"),
+            json!({ "trying": "1.0" }),
+            json!({ "told": "1.0" }),
+        ];
+        let cases = [
             (
                 json!(["old"]),
                 json!([{ "profile": "side", "data": "work", "name": "side", "containers": ["old"] }]),
             ),
             (json!([]), Value::Null),
-        ] {
-            let store = with_notes(json!([old(left)]));
+        ];
+        for ((left, expected), webkit) in cases
+            .iter()
+            .flat_map(|case| webkit.iter().map(move |webkit| (case, webkit)))
+        {
+            let store = with_notes(json!([old(left.clone(), webkit)]));
+            store.set_removes_webkit_data(true);
+            let first = store.snapshot().persisted.data_to_delete[0].clone();
             let side = ProfileId::new("side");
             for container in store.snapshot().profiles[&side].containers.clone() {
                 store
@@ -306,8 +473,22 @@ mod tests {
             store
                 .dispatch(Action::DeleteProfile { profile: side })
                 .unwrap();
-            assert_eq!(noted(&store), expected);
+            assert_eq!(noted(&store), *expected);
+            let late = store.note_webkit_data(&first, Some(WebkitData::Trying("1.0".into())));
+            assert!(
+                late.is_err(),
+                "a removal under way can't bring its part back"
+            );
+            assert_eq!(noted(&store), *expected);
         }
+    }
+
+    #[test]
+    fn a_saved_webkit_store_stays_noted_when_its_key_only_looks_private() {
+        let note = |data: &str| json!({ "profile": "mail", "data": data, "name": "Mail", "containers": [], "webkit": "waiting" });
+        let kept = note("mail@home");
+        let store = with_notes(json!([kept, note("incognito:w-1@work")]));
+        assert_eq!(noted(&store), json!([kept]));
     }
 
     #[test]

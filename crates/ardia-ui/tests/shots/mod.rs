@@ -333,6 +333,10 @@ pub fn main() {
             settings::shoot_the_question_before_deleting_a_profile,
         ),
         (
+            "deleted-data-left",
+            settings::shoot_the_note_that_a_deleted_profiles_data_is_left,
+        ),
+        (
             "new-tab-command-bar-settings",
             settings::shoot_new_tab_command_bar,
         ),

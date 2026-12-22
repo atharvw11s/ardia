@@ -40,6 +40,10 @@ pub fn remove_store(profile: &str, done: Box<dyn FnOnce(bool) + Send>) {
         let_go(profile);
         start_webkit(&identifier, mtm);
     });
+    #[cfg(any(test, feature = "test-hooks"))]
+    if std::env::var_os("ARDIA_TEST_DIE_REMOVING").is_some() {
+        std::process::abort();
+    }
     let join = join_clears(done);
     clear_history(profile, None, clear_part(&join));
     crate::certs::forget_transport(profile, None, clear_part(&join));

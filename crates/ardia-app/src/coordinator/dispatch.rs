@@ -267,7 +267,7 @@ impl AppCoordinator {
                 self.advance_webkit_profile_binding_epoch(profile);
                 self.forget_webkit_cookie_profile(&webkit_store);
                 self.forget_profile_binding(profile);
-                self.delete_profile_once_saved(deleted);
+                self.delete_profile_once_saved(*deleted);
             }
             Intent::DeleteContainer(container) => drop(self.delete_container_data(container)),
             Intent::ShareProfileData {
@@ -435,7 +435,7 @@ enum Intent {
     Duplicate(TabId),
     DeleteProfile {
         webkit_store: String,
-        deleted: DeletedProfile,
+        deleted: Box<DeletedProfile>,
     },
     DeleteContainer(ContainerData),
     ShareProfileData {
@@ -476,11 +476,11 @@ impl Intent {
                     .collect();
                 Intent::DeleteProfile {
                     webkit_store: note.data.clone(),
-                    deleted: DeletedProfile {
+                    deleted: Box::new(DeletedProfile {
                         engine: coordinator.engine_profile(profile),
                         containers,
                         note,
-                    },
+                    }),
                 }
             }
             Action::DeleteContainer { profile, container } => {

@@ -23,6 +23,7 @@ pub mod site_answers;
 pub mod site_data;
 pub mod site_settings;
 pub mod site_sync;
+pub(crate) mod store_removal;
 pub mod swap;
 pub mod tabs;
 pub mod telemetry;

@@ -150,7 +150,8 @@ pub fn shortcut_of_on(platform: Platform, keystroke: &Keystroke) -> Option<Short
 }
 
 pub use delete_profile::{
-    DeletedData, DeletedReply, delete_profile_question, delete_profile_question_on,
+    DeletedData, DeletedReply, data_waits_for_update, delete_profile_question,
+    delete_profile_question_on,
 };
 pub use destination::{SettingsDestination, request};
 

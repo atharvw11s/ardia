@@ -87,6 +87,7 @@ pub struct BrowserState {
     pub persisted: Arc<Persisted>,
     pub deselected: Arc<crate::auto_clean_up::Deselected>,
     pub last_tab_keeps_window: bool,
+    pub removes_webkit_data: bool,
     pub(crate) lookups: FastLookups,
 }
 
@@ -269,6 +270,7 @@ impl BrowserState {
             lookups: _,
             frozen_count: _,
             last_tab_keeps_window,
+            removes_webkit_data: _,
         } = self;
         Arc::ptr_eq(profiles, &other.profiles)
             && Arc::ptr_eq(profile_order, &other.profile_order)
@@ -1250,11 +1252,7 @@ impl BrowserState {
         );
         out.insert(
             "orphanedProfileData".into(),
-            self.persisted
-                .orphaned_profile_data
-                .iter()
-                .map(|s| Value::from(s.as_str()))
-                .collect(),
+            to_json(&self.persisted.orphaned_profile_data),
         );
         out.extend(ProfileDataToDelete::entry(&self.persisted.data_to_delete));
         out.insert("settings".into(), self.settings.to_value());

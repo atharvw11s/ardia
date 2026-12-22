@@ -446,6 +446,10 @@ fn delete_profile_translates_the_question_around_the_profile_name(cx: &mut TestA
             crate::i18n::tr(&ask(crate::settings::DeletedData::OnlyContainers).message),
             "此个人资料将从 Ardia 中移除，其容器的数据将被删除。其余浏览数据会保留在这台电脑上。此操作无法撤销。"
         );
+        assert_eq!(
+            crate::i18n::tr(&ask(crate::settings::DeletedData::AllButWebkit).message),
+            "此个人资料及其浏览数据将被移除，但使用 WebKit 打开的网页的数据会保留在这台电脑上。此操作无法撤销。"
+        );
         let question = ask(crate::settings::DeletedData::Nothing);
         assert_eq!(
             crate::i18n::tr(&question.message),

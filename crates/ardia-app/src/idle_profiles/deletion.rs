@@ -4,8 +4,8 @@ use ardia_engine::{EngineError, EngineProfileId};
 use ardia_state::platform::Platform;
 use ardia_state::profiles::ProfileDataToDelete;
 use ardia_state::windows::ToastKind;
-use ardia_state::{BrowserState, ProfileId};
-use ardia_ui::settings::DeletedData;
+use ardia_state::{BrowserState, ProfileId, WindowId};
+use ardia_ui::settings::{DeletedData, data_waits_for_update};
 use futures::channel::mpsc;
 use futures::channel::oneshot::Receiver;
 use futures::future::{LocalBoxFuture, join_all};
@@ -15,6 +15,7 @@ use super::folders::{data_folder, same_folder_in};
 use super::same_folder;
 use crate::coordinator::{AppCoordinator, ContainerData};
 use crate::reconcile::{canonical_profile_folder, chromium_profile_folder};
+use crate::webkit::store_removal::DataLeft;
 
 pub(crate) const DELETE_PROFILE_DATA: &str = "ac_profile_data_delete";
 
@@ -22,14 +23,6 @@ pub(crate) struct DeletedProfile {
     pub note: ProfileDataToDelete,
     pub engine: Option<EngineProfileId>,
     pub containers: Vec<ContainerData>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum DataLeft {
-    Nothing,
-    UntilRestart,
-    Unanswered,
-    Refused,
 }
 
 type Removal = LocalBoxFuture<'static, DataLeft>;
@@ -47,11 +40,12 @@ impl DataLeft {
 
     fn message(self, name: &str) -> Option<(ToastKind, String)> {
         match self {
-            Self::Nothing => None,
+            Self::Nothing | Self::Known => None,
             Self::UntilRestart | Self::Unanswered => Some((
                 ToastKind::Info,
                 format!("Some data of “{name}” will be deleted when you restart Ardia"),
             )),
+            Self::UntilUpdate => Some((ToastKind::Info, data_waits_for_update(name))),
             Self::Refused => Some((
                 ToastKind::Error,
                 format!("Ardia couldn't delete the data of “{name}”. It's still on this computer"),
@@ -75,6 +69,7 @@ struct FolderUse {
     others: Vec<(String, Option<EngineProfileId>)>,
     has_containers: bool,
     said_to_stay: bool,
+    webkit_stays: bool,
 }
 
 impl FolderUse {
@@ -101,6 +96,7 @@ impl FolderUse {
                 self.name == "Default",
                 shared,
                 self.has_containers,
+                self.webkit_stays,
             ),
             current_engine: owner.map(|(_, id)| id),
             name: self.name,
@@ -122,6 +118,7 @@ impl AppCoordinator {
             name,
             has_containers,
             said_to_stay: false,
+            webkit_stays: self.offers_webkit() && !state.removes_webkit_data,
             data: self
                 .engine()
                 .and_then(|engine| data_folder(engine.as_ref())),
@@ -184,8 +181,11 @@ impl AppCoordinator {
 
     pub(crate) fn finish_profile_deletions(&self) {
         let state = self.store().snapshot();
-        let notes = state.persisted.data_to_delete.iter();
-        for note in notes.filter(|note| !note.chromium_done) {
+        for note in &state.persisted.data_to_delete {
+            if note.chromium_done {
+                self.finish_webkit_data(note);
+                continue;
+            }
             let folder = chromium_profile_folder(&note.data);
             let containers = note.containers.iter().map(|container| ContainerData {
                 folder: folder.clone(),
@@ -250,7 +250,7 @@ impl AppCoordinator {
         );
         folder.said_to_stay = !note.whole_folder;
         let folder = folder.compare_on_disk();
-        let whole = folder.deletes == DeletedData::Everything;
+        let whole = folder.deletes.removes_folder();
         let mut removals = Vec::new();
         match folder.current_engine {
             engine if whole => removals.push(self.remove_folder(engine, &folder.name)),
@@ -269,6 +269,7 @@ impl AppCoordinator {
             let own = containers.into_iter().filter(|container| !kept(container));
             removals.extend(own.map(|container| self.remove_container(container)));
         }
+        removals.extend(self.remove_webkit_data(&state, &note, folder.deletes));
         let me = self.weak();
         let consent = crate::counted::token();
         self.spawn(async move {
@@ -285,8 +286,8 @@ impl AppCoordinator {
             let Some(me) = me.upgrade() else {
                 return;
             };
-            if let Some((kind, message)) = worst.message(&note.name) {
-                me.notify(kind, message);
+            if me.tell_data_left(&note, worst) && left.contains(&DataLeft::UntilUpdate) {
+                me.note_told_of_webkit_data(&note);
             }
             if !left.contains(&DataLeft::Unanswered)
                 && let Err(problem) = me.store().profile_data_deleted(&note)
@@ -294,6 +295,18 @@ impl AppCoordinator {
                 log::warn!("a finished profile deletion is asked for again at launch: {problem}");
             }
         });
+    }
+
+    pub(crate) fn tell_data_left(&self, note: &ProfileDataToDelete, left: DataLeft) -> bool {
+        let state = self.shown_state();
+        let has_tabs =
+            |id: &&WindowId| state.window(id.as_str()).is_some_and(|w| w.kind.has_tabs());
+        let window = state.focus_order.iter().find(has_tabs);
+        let (Some(window), Some((kind, message))) = (window, left.message(&note.name)) else {
+            return false;
+        };
+        self.notify_window(window.clone(), kind, message);
+        true
     }
 
     fn remove_container(&self, mut container: ContainerData) -> Removal {

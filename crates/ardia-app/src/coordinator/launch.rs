@@ -119,6 +119,8 @@ impl AppCoordinator {
     }
 
     pub(crate) fn boot_session(&self) {
+        self.store()
+            .set_removes_webkit_data(self.owns_webkit_stores());
         self.sync_control_server();
         self.load_last_tab_policy();
         self.report_cli_active_tab();
