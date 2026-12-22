@@ -78,6 +78,7 @@ mod tab_history_keys;
 mod tab_membership;
 mod tab_use;
 mod tear_off;
+mod tidy_undo;
 mod tile_folders;
 mod top_app_mirror;
 mod top_app_split_copies;
