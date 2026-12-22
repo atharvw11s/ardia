@@ -91,6 +91,7 @@ pub fn open_browser_window(
     target: OpenWindowTarget,
     cx: &mut App,
 ) -> anyhow::Result<AnyWindowHandle> {
+    primitives::favicon::draw_emoji_with(cx.text_system());
     let state = host.store().snapshot();
     let browser = state
         .window(target.window_id.as_str())

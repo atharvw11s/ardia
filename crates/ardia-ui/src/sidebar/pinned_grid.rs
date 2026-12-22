@@ -31,7 +31,7 @@ use ardia_state::unread::tab_unread;
 use crate::look::Look;
 use crate::msg::{MenuTarget, Msg};
 use crate::primitives::controls::{PinnedApp, PinnedLayers, PinnedTile, TabControl, tooltip};
-use crate::primitives::favicon::{Favicon, render_favicon};
+use crate::primitives::favicon::{Favicon, emoji_theme, favicon_of, render_favicon};
 use crate::primitives::glass::pinned_grid_glass_group;
 use crate::primitives::icons::{Icon, icon};
 use crate::primitives::theme_bridge::hsla;
@@ -99,10 +99,20 @@ pub fn selected_tile_look(theme: IconTheme, look: &Look) -> TileLook {
 }
 
 pub(crate) fn icon_theme(c: &Chrome, tab: &Tab) -> IconTheme {
+    if let Some(theme) = emoji_icon_theme(tab) {
+        return theme;
+    }
     c.host
         .icon_theme_for(tab.id.clone())
         .or(tab.live.icon_theme)
         .unwrap_or(IconTheme::Default)
+}
+
+fn emoji_icon_theme(tab: &Tab) -> Option<IconTheme> {
+    match favicon_of("", None, tab.custom_icon.as_deref(), "") {
+        Favicon::Emoji(emoji) => Some(emoji_theme(&emoji)),
+        _ => None,
+    }
 }
 
 pub const MIN_TILE: f32 = 50.0;
@@ -1710,6 +1720,19 @@ mod tests {
             },
         );
         assert_eq!((unknown.columns, unknown.width), (3, 55.0));
+    }
+
+    #[test]
+    fn an_active_emoji_pin_gets_the_ring_a_site_icon_of_its_colour_gets() {
+        let mut tab = crate::onboarding::mock::tab(0);
+        assert_eq!(emoji_icon_theme(&tab), None, "a site icon keeps its own");
+        let red = IconTheme::Blur {
+            mean: RgbaColor::hex(0xD93025),
+            spread: 0.2,
+        };
+        crate::primitives::favicon::remember_emoji_theme(&"\u{1F680}".into(), red);
+        tab.custom_icon = Some("\u{1F680}".into());
+        assert_eq!(emoji_icon_theme(&tab), Some(red));
     }
 
     #[test]

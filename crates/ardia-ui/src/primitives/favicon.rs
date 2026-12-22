@@ -29,6 +29,10 @@ pub(crate) use pinned_site_icons::pinned_site_mark;
 pub use pinned_site_icons::{PinnedFace, pinned_tile_face};
 
 mod data_uri;
+mod emoji_theme;
+#[cfg(test)]
+pub(crate) use emoji_theme::remember as remember_emoji_theme;
+pub use emoji_theme::{draw_emoji_with, emoji_theme};
 mod encoded;
 pub use encoded::{
     ENCODED_DATA_URIS_KEPT, MAX_ENCODED_DATA_URI_BYTES, PreparedImage, encoded_data_uri,

@@ -598,6 +598,38 @@ impl TextSystem {
             .rasterize_glyph(params, raster_bounds)
     }
 
+    /// Draws the first emoji in the text and returns its size with its unpremultiplied BGRA pixels.
+    pub fn emoji_pixels(
+        &self,
+        text: &str,
+        font: &Font,
+        font_size: Pixels,
+        scale_factor: f32,
+    ) -> Option<(Size<DevicePixels>, Vec<u8>)> {
+        let runs = [FontRun {
+            len: text.len(),
+            font_id: self.resolve_font(font),
+        }];
+        let line = self
+            .platform_text_system
+            .layout_line(text, font_size, &runs);
+        let (font_id, glyph_id) = line.runs.iter().find_map(|run| {
+            let glyph = run.glyphs.iter().find(|glyph| glyph.is_emoji)?;
+            Some((run.font_id, glyph.id))
+        })?;
+        self.rasterize_glyph(&RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size,
+            subpixel_variant: Point::default(),
+            scale_factor,
+            is_emoji: true,
+            subpixel_rendering: false,
+            dilation: 0,
+        })
+        .ok()
+    }
+
     /// Returns the dilation level to use for a glyph painted in the given color.
     pub(crate) fn glyph_dilation_for_color(&self, color: Hsla) -> u8 {
         self.platform_text_system.glyph_dilation_for_color(color)
