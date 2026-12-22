@@ -265,6 +265,12 @@ pub fn forget_site_bases(
     }
 }
 
+pub fn forget_profile(data_dir: Option<&Path>, profile: &str) {
+    if with_ledger(data_dir, |ledger| ledger.remove(profile)).is_some() {
+        save_now();
+    }
+}
+
 pub fn resolve_domains_with_engine(
     engine: Arc<dyn ardia_engine::BrowserEngine>,
     hosts: Vec<String>,

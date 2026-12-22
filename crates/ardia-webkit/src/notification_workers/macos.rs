@@ -167,6 +167,14 @@ pub fn attach_workers(store: &WKWebsiteDataStore, profile: &str) {
     }
 }
 
+pub fn detach_workers(store: &WKWebsiteDataStore) {
+    let key = std::ptr::from_ref(store) as usize;
+    if DELEGATES.with(|d| d.borrow_mut().remove(&key)).is_some() {
+        let none = std::ptr::null::<AnyObject>();
+        let _: () = unsafe { msg_send![store, set_delegate: none] };
+    }
+}
+
 fn worker_profiles() -> HashSet<String> {
     DELEGATES.with(|d| {
         d.borrow()

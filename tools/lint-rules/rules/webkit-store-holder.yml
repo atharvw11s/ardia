@@ -1,0 +1,25 @@
+id: webkit-store-holder
+language: rust
+severity: error
+message: "this keeps a WebKit store or page alive, and WebKit refuses to delete a deleted profile's data while anything does"
+note: "Release it in let_go in crates/ardia-webkit/src/page/macos/removal.rs (or show that it never outlives its page), cover it in the webkit_store_removal harness, then raise this file's count in tools/lint-rules/ratchet.txt."
+files:
+  - crates/**/*.rs
+ignores:
+  - third_party/**
+  - "**/tests/**"
+  - "**/tests.rs"
+rule:
+  any:
+    - kind: field_declaration
+      has:
+        field: type
+        regex: 'Retained<(\w+::)*(WKWebView|WKWebViewConfiguration|WKWebsiteDataStore|WKHTTPCookieStore)>'
+    - kind: identifier
+      regex: ^(WKWebView|WKWebViewConfiguration|WKWebsiteDataStore|WKHTTPCookieStore)$
+      inside:
+        stopBy: end
+        kind: macro_invocation
+        has:
+          field: macro
+          regex: ^(std::)?thread_local$

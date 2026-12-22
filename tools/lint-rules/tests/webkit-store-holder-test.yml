@@ -1,0 +1,10 @@
+id: webkit-store-holder
+valid:
+  - "struct Shown { store: Weak<WKWebsiteDataStore> }"
+  - "fn open(store: Retained<WKWebsiteDataStore>) -> Retained<WKWebView> { make(&store) }"
+  - "thread_local! { static SEEN: RefCell<HashSet<String>> = RefCell::new(HashSet::new()); }"
+invalid:
+  - "struct Reader { view: Retained<WKWebView> }"
+  - "struct Snapshot { store: Option<Retained<WKWebsiteDataStore>> }"
+  - "struct Watch { stores: RefCell<HashMap<usize, Retained<objc2_web_kit::WKHTTPCookieStore>>> }"
+  - "thread_local! { static STORES: RefCell<HashMap<String, Retained<WKWebsiteDataStore>>> = RefCell::new(HashMap::new()); }"

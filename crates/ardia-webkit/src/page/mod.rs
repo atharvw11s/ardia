@@ -15,8 +15,8 @@ pub use platform::{
     held_count, held_in_store, history_save_scheduled, history_saved_by, hold_retiring, holds,
     is_held_in_fullscreen, is_in_fullscreen, keep_copied_history, live_tab_for, load, open,
     open_blocked, picture, popup_decisions_waiting, profile_of, recolor_backdrop, release_retiring,
-    reload, resolve_external, retiring_tabs, retiring_view, set_history_dir, set_muted,
-    set_visible, set_zoom, shown_in_window, stop, stop_capture, stop_finding, view,
+    reload, remove_store, resolve_external, retiring_tabs, retiring_view, set_history_dir,
+    set_muted, set_visible, set_zoom, shown_in_window, stop, stop_capture, stop_finding, view,
     view_has_fullscreen_window, when_fullscreen_exits, zoom_step,
 };
 

@@ -28,3 +28,10 @@ unix-only-test-module crates/ardia-app/src/shared_folders/bindings.rs 1 existing
 unix-only-test-module crates/ardia-app/src/sync_engine/actions.rs 1 existing Unix-only test module predates the rule; split its Unix-only tests out under #12476
 unix-only-test-module crates/ardia-app/src/webui_import.rs 1 existing Unix-only test module predates the rule; split its Unix-only tests out under #12476
 unix-only-test-module crates/ardia-fs/src/opened_file.rs 1 existing Unix-only test module predates the rule; split its Unix-only tests out under #12476
+webkit-store-holder crates/ardia-webkit/src/downloads/macos.rs 1 the resume view of each profile, released by release_hosts when the profile is deleted
+webkit-store-holder crates/ardia-webkit/src/page/macos/lifecycle.rs 1 a page being opened, dropped once its first load starts
+webkit-store-holder crates/ardia-webkit/src/page/macos/mod.rs 6 the stores themselves, open pages and undecided popups; closed or released when the profile is deleted
+webkit-store-holder crates/ardia-webkit/src/page/macos/worker.rs 1 a worker window being opened, dropped once its first load starts
+webkit-store-holder crates/ardia-webkit/src/site_data/native.rs 2 the storage readers, closed when the profile is deleted, and a site clear, dropped when it ends
+webkit-store-holder crates/ardia-webkit/src/site_settings/macos.rs 1 a navigation waiting for its site settings, dropped once they arrive
+webkit-store-holder crates/ardia-webkit/src/site_sync/macos.rs 1 the watched cookie stores, unwatched when the profile is deleted

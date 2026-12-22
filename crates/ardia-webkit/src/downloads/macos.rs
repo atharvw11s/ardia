@@ -279,6 +279,14 @@ fn resume_host(profile: &str, private: bool) -> Option<Retained<WKWebView>> {
     Some(host)
 }
 
+pub fn release_hosts(removed: &str) {
+    RESUME_HOSTS.with(|hosts| {
+        hosts
+            .borrow_mut()
+            .retain(|(profile, private), _| *private || profile != removed);
+    });
+}
+
 pub fn release_private_hosts(base: &str) -> usize {
     RESUME_HOSTS.with(|hosts| {
         let mut hosts = hosts.borrow_mut();

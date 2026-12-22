@@ -68,6 +68,7 @@ mod fullscreen;
 mod gate;
 mod lifecycle;
 mod navigation;
+mod removal;
 #[cfg(test)]
 mod tests;
 mod webview;
@@ -80,6 +81,7 @@ pub use fullscreen::*;
 use gate::*;
 pub use lifecycle::*;
 pub use navigation::*;
+pub use removal::remove_store;
 pub use webview::*;
 pub use worker::*;
 

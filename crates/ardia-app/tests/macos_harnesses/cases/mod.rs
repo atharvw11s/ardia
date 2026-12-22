@@ -16,6 +16,8 @@ mod quit_question_attached;
 mod webkit_exit_teardown;
 #[path = "../webkit_native.rs"]
 mod webkit_native;
+#[path = "../webkit_store_removal.rs"]
+mod webkit_store_removal;
 #[path = "../webkit_tab_stores.rs"]
 mod webkit_tab_stores;
 #[path = "../window_layers.rs"]
@@ -31,6 +33,7 @@ pub(super) fn run() {
         Some("quit_question_attached") => quit_question_attached::run(),
         Some("webkit_exit_teardown") => webkit_exit_teardown::run(),
         Some("webkit_native") => webkit_native::run(),
+        Some("webkit_store_removal") => webkit_store_removal::run(),
         Some("webkit_tab_stores") => webkit_tab_stores::run(),
         Some("window_layers") => window_layers::run(),
         _ => {

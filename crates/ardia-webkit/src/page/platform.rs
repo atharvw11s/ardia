@@ -69,6 +69,11 @@ pub fn clear_browsing_data(
     done(true);
 }
 
+pub fn remove_store(profile: &str, done: Box<dyn FnOnce(bool) + Send>) {
+    let _ = profile;
+    done(true);
+}
+
 pub fn view(tab: &TabId) -> Option<NativeViewHandle> {
     let _ = tab;
     None

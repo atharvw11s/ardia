@@ -38,6 +38,11 @@ fn scope() -> String {
     standardized.to_string()
 }
 
+pub(super) fn store_uuid(profile: &str) -> Option<Retained<NSUUID>> {
+    let text = uuid_string(&store_identifier(&scope(), profile));
+    NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(&text))
+}
+
 pub(super) fn data_store(
     mtm: MainThreadMarker,
     profile: &str,
@@ -52,18 +57,17 @@ pub(super) fn data_store(
                 .clone()
         });
     }
+    if removal::was_removed(profile) {
+        return unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
+    }
     STORES.with(|s| {
         s.borrow_mut()
             .entry(profile.to_owned())
             .or_insert_with(|| {
-                let text = uuid_string(&store_identifier(&scope(), profile));
-                let store =
-                    match NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(&text)) {
-                        Some(uuid) => unsafe {
-                            WKWebsiteDataStore::dataStoreForIdentifier(&uuid, mtm)
-                        },
-                        None => unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) },
-                    };
+                let store = match store_uuid(profile) {
+                    Some(uuid) => unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&uuid, mtm) },
+                    None => unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) },
+                };
                 crate::notification_workers::attach_workers(&store, profile);
                 store
             })
@@ -267,7 +271,7 @@ fn remove_store_data(
     }
 }
 
-struct ClearJoin {
+pub(super) struct ClearJoin {
     left: usize,
     ok: bool,
     done: Option<Box<dyn FnOnce(bool) + Send>>,
@@ -275,7 +279,15 @@ struct ClearJoin {
 
 type SharedClear = std::sync::Arc<std::sync::Mutex<ClearJoin>>;
 
-fn clear_part(join: &SharedClear) -> Box<dyn FnOnce(bool) + Send> {
+pub(super) fn join_clears(done: Box<dyn FnOnce(bool) + Send>) -> SharedClear {
+    std::sync::Arc::new(std::sync::Mutex::new(ClearJoin {
+        left: 1,
+        ok: true,
+        done: Some(done),
+    }))
+}
+
+pub(super) fn clear_part(join: &SharedClear) -> Box<dyn FnOnce(bool) + Send> {
     if let Ok(mut join) = join.lock() {
         join.left += 1;
     }
@@ -283,7 +295,7 @@ fn clear_part(join: &SharedClear) -> Box<dyn FnOnce(bool) + Send> {
     Box::new(move |ok| settle_clear_part(&join, ok))
 }
 
-fn settle_clear_part(join: &SharedClear, ok: bool) {
+pub(super) fn settle_clear_part(join: &SharedClear, ok: bool) {
     let finished = {
         let Ok(mut join) = join.lock() else {
             return;
@@ -309,11 +321,7 @@ pub fn clear_browsing_data(
     since_ms: Option<f64>,
     done: Box<dyn FnOnce(bool) + Send>,
 ) {
-    let join: SharedClear = std::sync::Arc::new(std::sync::Mutex::new(ClearJoin {
-        left: 1,
-        ok: true,
-        done: Some(done),
-    }));
+    let join = join_clears(done);
     let since_ms = since_ms.filter(|ms| ms.is_finite() && *ms > 0.0);
     if history && !profile.contains('@') {
         clear_history(profile, since_ms, clear_part(&join));

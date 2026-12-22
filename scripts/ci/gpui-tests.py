@@ -91,6 +91,7 @@ MACOS_APP_CASES = (
     "quit_question_attached",
     "webkit_exit_teardown",
     "webkit_native",
+    "webkit_store_removal",
     "webkit_tab_stores",
     "window_layers",
 )
