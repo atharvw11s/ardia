@@ -56,7 +56,6 @@ crates/ardia-app/src/control_peer/macos/own_code.rs::signed_for_distribution fro
 crates/ardia-app/src/control_peer/macos/own_code.rs::signed_for_distribution from crates/ardia-app/src/menu_test.rs::dialog_test_file SecCodeCopySelf the scripted answer file exists only in scratch test instances that set the test key
 crates/ardia-app/src/control_peer/macos/own_code.rs::signed_for_distribution from crates/ardia-app/src/menu_test.rs::test_file SecCodeCopySelf the scripted answer file exists only in scratch test instances that set the test key
 crates/ardia-app/src/control_peer/macos/own_code.rs::signed_for_distribution from crates/ardia-app/src/webkit/context_menu.rs::test_file_for SecCodeCopySelf only scratch test instances ask, and the answer is cached
-crates/ardia-app/src/coordinator/launch.rs::start_plugins from main join launch waits for the plugin loader thread, with no limit (#13501)
 crates/ardia-app/src/coordinator/quit.rs::flush from crates/ardia-app/src/shell/mod.rs::install flush at quit, waits for the session and the state files, 2 s each (#13501)
 crates/ardia-app/src/coordinator/quit.rs::flush from finish_quit_now flush at quit, waits for the session and the state files, 2 s each (#13501)
 crates/ardia-app/src/coordinator/quit.rs::flush from main flush at quit, waits for the session and the state files, 2 s each (#13501)
@@ -128,8 +127,6 @@ crates/ardia-app/src/new_tab_pages.rs::store_folder from crates/ardia-app/src/ex
 crates/ardia-app/src/ntp_extras.rs::initial_extras_for_dir from store exists the new tab page records, only when nothing loaded them at launch (#13501)
 crates/ardia-app/src/onboarding_doc.rs::read from crates/ardia-app/src/coordinator/ui_host.rs::onboarding_record load_onboarding the small onboarding record, when that window opens (#13501)
 crates/ardia-app/src/password_app_pairing.rs::read_told from with_told read_regular a small list read once, while the main state lock is held (#13501)
-crates/ardia-app/src/plugins/after_update.rs::read_quit_stops from take_quit_stops read_regular plugin files read at launch, or behind the loader thread launch waits for (#13501)
-crates/ardia-app/src/plugins/after_update.rs::take_quit_stops from crates/ardia-app/src/coordinator/launch.rs::start_plugins remove_file plugin files read at launch, or behind the loader thread launch waits for (#13501)
 crates/ardia-app/src/plugins/official.rs::archive_present from verify symlink_metadata checks an older official plugin's archive before a new install (#13501)
 crates/ardia-app/src/plugins/official.rs::hash_at from walk_copy file_stamp*2 checks an older official plugin's archive before a new install (#13501)
 crates/ardia-app/src/plugins/official.rs::lock from remove open removing a plugin, after the person confirms it (#13501)
@@ -183,17 +180,16 @@ crates/ardia-app/src/plugins/programs/os.rs::trusted_ancestor from crates/ardia-
 crates/ardia-app/src/plugins/programs/os.rs::without_links from crates/ardia-app/src/plugins/programs.rs::open symlink_metadata*2 removing a plugin, after the person confirms it (#13501)
 crates/ardia-app/src/plugins/records.rs::forget_record from crates/ardia-app/src/plugins/v3/manager_delivery.rs::uninstall_official_locked read_to_string+replace removing a plugin, after the person confirms it (#13501)
 crates/ardia-app/src/plugins/v3/crash_guard.rs::mark_healthy from crates/ardia-app/src/plugins/v3/manager_safe.rs::clear_launches_by remove_file at quit, clears the crash guard; the file work itself has no limit (#13501)
-crates/ardia-app/src/plugins/v3/crash_guard.rs::read from decide_launch read_regular_capped plugin files read at launch, or behind the loader thread launch waits for (#13501)
 crates/ardia-app/src/plugins/v3/crash_guard.rs::read from mark_healthy read_regular_capped at quit, clears the crash guard; the file work itself has no limit (#13501)
 crates/ardia-app/src/plugins/v3/discovery.rs::broken from keep_broken is_dir removing a plugin, after the person confirms it (#13501)
-crates/ardia-app/src/plugins/v3/discovery.rs::listed from discover is_dir+read_dir plugin files read at launch, or behind the loader thread launch waits for (#13501)
+crates/ardia-app/src/plugins/v3/discovery.rs::listed from discover is_dir+read_dir the plugin folders, listed again after a plugin is removed (#13501)
 crates/ardia-app/src/plugins/v3/discovery.rs::read_manifest_text from broken read_regular_capped removing a plugin, after the person confirms it (#13501)
 crates/ardia-app/src/plugins/v3/discovery.rs::read_manifest_text from crates/ardia-app/src/plugins/v3/manager_catalog.rs::user_removal_identity_with read_regular_capped the plugin manifest, read when the person asks to remove it (#13501)
 crates/ardia-app/src/plugins/v3/discovery.rs::read_manifest_text from load read_regular_capped the plugin's own files, read when the person changes its access (#13501)
 crates/ardia-app/src/plugins/v3/event_journal.rs::flush_until from crates/ardia-app/src/plugins/v3/manager_ops.rs::shutdown recv_timeout at quit, waits for plugins within a 4 s budget
-crates/ardia-app/src/plugins/v3/event_journal.rs::open from crates/ardia-app/src/plugins/v3/manager.rs::prepare metadata+open plugin files read at launch, or behind the loader thread launch waits for (#13501)
+crates/ardia-app/src/plugins/v3/event_journal.rs::open from crates/ardia-app/src/plugins/v3/manager.rs::prepare metadata+open a false match: runs in the closure Launch::loader returns, on a plugin thread
 crates/ardia-app/src/plugins/v3/extension_access.rs::permissions from load metadata+open+read_to_end the plugin's own files, read when the person changes its access (#13501)
-crates/ardia-app/src/plugins/v3/grants.rs::load from crates/ardia-app/src/plugins/v3/manager.rs::prepare read_regular_capped plugin files read at launch, or behind the loader thread launch waits for (#13501)
+crates/ardia-app/src/plugins/v3/grants.rs::load from crates/ardia-app/src/plugins/v3/manager.rs::prepare read_regular_capped a false match: runs in the closure Launch::loader returns, on a plugin thread
 crates/ardia-app/src/plugins/v3/image_loader/file.rs::load_bounded_file_bytes from crates/ardia-app/src/plugins/v3/image_loader.rs::load metadata+open+read_to_end runs inside the future Asset::load returns, which GPUI polls on its background executor
 crates/ardia-app/src/plugins/v3/inspector/proc_stats/linux.rs::sample from crates/ardia-app/src/plugins/v3/inspector/proc_stats/mod.rs::sample read_lossy*2 /proc answers from memory, not from a disk
 crates/ardia-app/src/plugins/v3/journal.rs::load from crates/ardia-app/src/plugins/v3/pillars_shared.rs::new read_regular_capped user script records read at launch (#13501)

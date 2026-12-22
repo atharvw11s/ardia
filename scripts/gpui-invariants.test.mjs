@@ -6049,7 +6049,7 @@ test("nothing between the engine and the first window waits for the control pipe
 
   const plugins = production(read(`${app}/plugins/v3/mod.rs`));
   const decide = plugins.split("pub fn launch_safe_mode(")[1]?.split("\n}\n")[0] ?? "";
-  assert.match(decide, /safe_mode::decide_at_launch\(/);
+  assert.match(decide, /safe_mode::decide_with\(/);
   assert.doesNotMatch(decide, /save_launch|\.save\(|schedule_under/, "deciding on Safe Mode writes nothing");
   const start = plugins.split("pub fn start_in_background(")[1]?.split("\n}\n")[0] ?? "";
   assert.match(start, /thread_under\([\s\S]*if !begin_launch\(&manager, decision\) \{\s*return;\s*\}\s*manager\.start\(\)/, "the launch is saved on the start thread, before any plugin starts");

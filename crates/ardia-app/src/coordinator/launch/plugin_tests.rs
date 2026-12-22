@@ -1,0 +1,147 @@
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crate::coordinator::tests::unstarted_app_with;
+use crate::coordinator::{AppCoordinator, CoordinatorConfig};
+use crate::plugins::v3::safe_mode::SafeModeReason;
+use crate::plugins::v3::{Launch, crash_guard};
+
+const WAIT: Duration = Duration::from_secs(20);
+
+struct HeldLoader {
+    release: mpsc::Sender<()>,
+    released_in_time: Arc<AtomicBool>,
+}
+
+fn app(data: &Path) -> Arc<AppCoordinator> {
+    let (app, _) = unstarted_app_with(
+        "plugin-launch",
+        CoordinatorConfig {
+            data_dir: Some(data.to_path_buf()),
+            scratch: true,
+            background: true,
+            ..CoordinatorConfig::default()
+        },
+    );
+    app
+}
+
+fn held_loader(app: &Arc<AppCoordinator>, data: &Path) -> (JoinHandle<Launch>, HeldLoader) {
+    let load = Launch::loader(app, data, true);
+    let (release, held) = mpsc::channel();
+    let released_in_time = Arc::new(AtomicBool::new(false));
+    let released = Arc::clone(&released_in_time);
+    let loading = std::thread::spawn(move || {
+        released.store(held.recv_timeout(WAIT).is_ok(), Ordering::Release);
+        load()
+    });
+    (
+        loading,
+        HeldLoader {
+            release,
+            released_in_time,
+        },
+    )
+}
+
+fn pump_until(app: &AppCoordinator, what: &str, ready: impl Fn() -> bool) {
+    let deadline = Instant::now() + WAIT;
+    while !ready() {
+        assert!(Instant::now() < deadline, "never happened: {what}");
+        app.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn wait_for_the_posted_start(app: &AppCoordinator) {
+    let deadline = Instant::now() + WAIT;
+    while app.jobs.lock().is_empty() {
+        assert!(Instant::now() < deadline, "the loader never answered");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn launch_goes_on_while_the_plugin_folder_does_not_answer() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let (loading, held) = held_loader(&app, data.path());
+    app.start_plugins(data.path(), true, Some(loading));
+    app.pump();
+    assert!(app.plugins_v3().is_none());
+    held.release.send(()).expect("the loader still waits");
+    pump_until(&app, "the plugins arrive", || app.plugins_v3().is_some());
+    assert!(
+        held.released_in_time.load(Ordering::Acquire),
+        "launch waited for the loader"
+    );
+    app.retire_plugins_v3();
+}
+
+#[test]
+fn two_crashes_still_turn_safe_mode_on() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let marker = crash_guard::path(data.path());
+    let now = ardia_shell::diagnostics::now_ms();
+    crash_guard::note_launch(&marker, now - 4_000, true);
+    crash_guard::note_launch(&marker, now - 2_000, true);
+    let app = app(data.path());
+    app.start_plugins(data.path(), true, None);
+    pump_until(&app, "Safe Mode turns on", || {
+        app.plugins_v3()
+            .is_some_and(|manager| manager.safe_mode() == Some(SafeModeReason::CrashGuard))
+    });
+    app.retire_plugins_v3();
+}
+
+#[gpui::test]
+fn safe_mode_asked_for_before_the_plugins_arrive_still_holds(cx: &mut gpui::TestAppContext) {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let (loading, held) = held_loader(&app, data.path());
+    app.start_plugins(data.path(), true, Some(loading));
+    assert!(cx.update(ardia_ui::chrome_slots::enter_safe_mode));
+    held.release.send(()).expect("the loader still waits");
+    pump_until(&app, "Safe Mode turns on", || {
+        app.plugins_v3()
+            .is_some_and(|manager| manager.safe_mode() == Some(SafeModeReason::Chord))
+    });
+    app.retire_plugins_v3();
+}
+
+#[test]
+fn plugins_that_arrive_after_quitting_never_start() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let (loading, held) = held_loader(&app, data.path());
+    app.start_plugins(data.path(), true, Some(loading));
+    app.pump();
+    app.retire_plugins_v3();
+    app.pump();
+    held.release.send(()).expect("the loader still waits");
+    wait_for_the_posted_start(&app);
+    app.pump();
+    assert!(app.plugins_v3().is_none());
+    assert!(!crash_guard::path(data.path()).exists());
+}
+
+#[test]
+fn plugins_that_arrive_during_a_quit_that_is_then_cancelled_are_kept() {
+    let _scope = crate::control_scope::ControlScope::isolated();
+    let data = tempfile::tempdir().expect("data");
+    let app = app(data.path());
+    let (loading, held) = held_loader(&app, data.path());
+    app.start_plugins(data.path(), true, Some(loading));
+    app.shutting_down.store(true, Ordering::Release);
+    held.release.send(()).expect("the loader still waits");
+    pump_until(&app, "the plugins arrive", || app.plugins_v3().is_some());
+    app.shutting_down.store(false, Ordering::Release);
+    app.retire_plugins_v3();
+}

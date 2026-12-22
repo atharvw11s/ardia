@@ -24,6 +24,8 @@ pub const CLOSING: &str = "Ardia is closing";
 pub const STALE_REVIEW: &str =
     "It changed while you were reviewing it. Check What it gets on its page, then turn it on.";
 
+#[path = "manager_journal.rs"]
+mod journal_watch;
 #[cfg(test)]
 #[path = "manager_launch_tests.rs"]
 mod launch_tests;
@@ -292,47 +294,6 @@ impl Manager {
     #[cfg(test)]
     pub fn flush_journal(&self) {
         self.journal.flush();
-    }
-
-    fn drop_profile_stores(&self, profile: &str) {
-        self.profile_gate.revoke_with(profile, || {
-            let running: Vec<Arc<PluginCtx>> = self
-                .plugins
-                .lock()
-                .values()
-                .filter_map(|entry| entry.running.as_ref().map(|r| Arc::clone(&r.ctx)))
-                .collect();
-            for ctx in running {
-                ctx.stores.invalidate_profile_locked(profile);
-            }
-        });
-    }
-
-    pub(crate) fn start_journal_watch(self: &Arc<Self>) {
-        if self.closing() || self.journal_watch.lock().is_some() {
-            return;
-        }
-        if let Some(state) = self.env.state() {
-            self.journal.prime(&state);
-        }
-        let journal = Arc::clone(&self.journal);
-        let data_dir = self.config.data_dir.clone();
-        let weak = Arc::downgrade(self);
-        let guard = self.env.watch_updates(Box::new(move |update| {
-            let deleted_profiles =
-                journal.observe_update(&update.state, &update.history_deleted_profiles);
-            for profile in deleted_profiles {
-                if let Some(manager) = weak.upgrade() {
-                    manager.drop_profile_stores(&profile);
-                }
-                journal.enqueue_wipe_profile(data_dir.clone(), profile);
-            }
-        }));
-        let mut slot = self.journal_watch.lock();
-        if self.closing() || slot.is_some() {
-            return;
-        }
-        *slot = guard;
     }
 
     pub fn discover(&self) {
