@@ -1,0 +1,184 @@
+{
+  "untracedAtMost": 0,
+  "services": [
+    {
+      "id": "keyring",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "session",
+        "names": [
+          "org.freedesktop.secrets"
+        ]
+      },
+      "files": {
+        "crates/ardia-app/src/os_secrets/secret_service.rs": {
+          "waits": "main",
+          "finding": "F3-2, #13826"
+        },
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_import_keyring.cc": {
+          "waits": "worker"
+        }
+      }
+    },
+    {
+      "id": "desktop-portal",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "session",
+        "names": [
+          "org.freedesktop.portal.Desktop"
+        ]
+      },
+      "files": {
+        "crates/ardia-app/src/global_hotkey/linux/portal.rs": {
+          "waits": "worker"
+        },
+        "crates/ardia-app/src/system_contrast/linux.rs": {
+          "waits": "worker"
+        },
+        "third_party/gpui/gpui_linux/src/linux/xdg_desktop_portal.rs": {
+          "waits": "worker"
+        },
+        "third_party/gpui/gpui_linux/src/linux/platform.rs": {
+          "waits": "async"
+        },
+        "third_party/gpui/gpui_linux/src/linux/display_connection.rs": {
+          "waits": "async"
+        },
+        "third_party/gpui/gpui_linux/src/linux/wayland/client.rs": {
+          "waits": "async"
+        },
+        "third_party/gpui/gpui_linux/src/linux/x11/client.rs": {
+          "waits": "async"
+        }
+      }
+    },
+    {
+      "id": "notifications",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "session",
+        "names": [
+          "org.freedesktop.Notifications"
+        ]
+      },
+      "files": {
+        "crates/ardia-app/src/notifications_freedesktop.rs": {
+          "waits": "worker"
+        }
+      }
+    },
+    {
+      "id": "file-manager",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "session",
+        "names": [
+          "org.freedesktop.FileManager1"
+        ]
+      },
+      "files": {
+        "crates/ardia-app/src/native_ui/shell/unix.rs": {
+          "waits": "worker"
+        },
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_files.cc": {
+          "waits": "async"
+        }
+      }
+    },
+    {
+      "id": "calendar",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "session",
+        "names": [
+          "org.gnome.evolution.dataserver.Sources5",
+          "org.gnome.evolution.dataserver.Calendar8"
+        ]
+      },
+      "files": {
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_calendar_eds.cc": {
+          "waits": "worker"
+        }
+      }
+    },
+    {
+      "id": "login-check",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "system",
+        "names": [
+          "org.freedesktop.PolicyKit1"
+        ]
+      },
+      "files": {
+        "crates/ardia-app/src/sync_engine/actions/platform/linux_reauth.rs": {
+          "waits": "worker"
+        },
+        "engine/chromium/src/chrome/browser/ardia/ac_reauth_linux.cc": {
+          "waits": "async"
+        }
+      }
+    },
+    {
+      "id": "power",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "system",
+        "names": [
+          "org.freedesktop.UPower",
+          "org.freedesktop.UPower.PowerProfiles",
+          "org.freedesktop.login1"
+        ]
+      },
+      "files": {
+        "third_party/gpui/gpui_linux/src/linux/power.rs": {
+          "waits": "async"
+        },
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_power.cc": {
+          "waits": "worker"
+        },
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_power.h": {
+          "waits": "worker"
+        },
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_system_signals.cc": {
+          "waits": "async"
+        },
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_system_signals.h": {
+          "waits": "async"
+        }
+      }
+    },
+    {
+      "id": "location",
+      "os": [
+        "linux"
+      ],
+      "standIn": {
+        "bus": "system",
+        "names": [
+          "org.freedesktop.GeoClue2"
+        ]
+      },
+      "files": {
+        "engine/ardiacore-linux/src/ardia/linux/ac_linux_geoclue.cc": {
+          "waits": "async"
+        }
+      }
+    }
+  ]
+}
