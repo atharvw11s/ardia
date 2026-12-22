@@ -78,7 +78,7 @@ test("a repository that merges by hand takes the label, waits on a pending gate 
   const green = setup({ prs: [entry({ autoMerge: false })], gh: ghScript({ mutation }) });
   const ready = run(["7"], green.env);
   assert.equal(ready.status, 3, ready.out);
-  assert.match(ready.out, /merge it by hand with gh pr merge 7 --squash/);
+  assert.match(ready.out, /merge it by hand with gh pr merge 7 --squash --match-head-commit [0-9a-f]{40}\b/);
   const log = spawnSync("cat", [join(green.dir, "gh.log")], { encoding: "utf8" }).stdout;
   assert.doesNotMatch(log, /pr merge/);
 });
@@ -261,7 +261,7 @@ test("a green PR with auto-merge off needs the agent: to queue it where auto-mer
   const byHand = setup({ prs: [entry({ autoMerge: false })] });
   const handResult = run(["--watch", "7", "--deadline", "5"], byHand.env);
   assert.equal(handResult.status, 3);
-  assert.match(handResult.out, /merge it by hand with gh pr merge 7 --squash/);
+  assert.match(handResult.out, /merge it by hand with gh pr merge 7 --squash --match-head-commit [0-9a-f]{40}\b/);
 });
 
 test("land adds the land label, the author's opt-in, before it queues auto-merge", () => {
@@ -301,7 +301,7 @@ test("a board written before land queued auto-merge doesn't send the agent back 
 
 const gate = createRequire(import.meta.url)("../../.github/land/gate.cjs");
 const gateCheck = (workflow, name, extra = {}) => ({ kind: "check", id: 1, suiteId: 1, app: "github-actions", workflow, event: "pull_request", runId: 1, name, status: "COMPLETED", conclusion: "SUCCESS", title: "", ...extra });
-const gateGreen = () => [gateCheck("Conventions", "conventions"), { ...gateCheck("", "Greptile Review"), app: "greptile-apps", workflow: "", event: "" }];
+const gateGreen = () => [gateCheck("Conventions", "conventions"), gateCheck(gate.MERGE_CHECK.workflow, gate.MERGE_CHECK.job, { id: 9, suiteId: 9 }), { ...gateCheck("", "Greptile Review"), app: "greptile-apps", workflow: "", event: "" }];
 const linkedIssue = { state: "linked", numbers: [12] };
 
 test("a stale not-queued reason beside checks still running keeps the watch waiting, using the gate's own words", () => {

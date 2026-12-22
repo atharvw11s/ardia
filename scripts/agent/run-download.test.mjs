@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import YAML from "yaml";
+import { requirePackage } from "../lib/packages.cjs";
+
+const YAML = requirePackage("yaml");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workflow = YAML.parse(readFileSync(join(here, "../../.github/workflows/agent-check.yml"), "utf8"));
@@ -24,7 +26,7 @@ writeFileSync(
   `#!/bin/bash
 echo "$*" >> "${ghLog}"
 case "$*" in
-  "auth status" | "run download"*) ;;
+  "auth token" | "run download"*) ;;
   *dispatches*) echo '{"workflow_run_id": 5150, "html_url": "https://example.invalid/runs/5150"}' ;;
   *"actions/runs/5150 --jq .html_url") echo https://example.invalid/runs/5150 ;;
   *"actions/runs/5150 --jq"*) echo "completed success" ;;

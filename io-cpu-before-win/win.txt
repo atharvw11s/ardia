@@ -1,0 +1,31 @@
+IO   3.2s one core is 1.73 billion cycles a second
+IO   3.3s version {'version': '0.2.53-nightly.4', 'engine': 'windows', 'started': True, 'shuttingDown': False, 'windows': 1, 'tabs': 1, 'liveTabs': 0, 'profiles': 1, 'focusedWindow': 'w-mxy9e99a4am5-1', 'activeTab': 'tab-mxy9e99a4am5-2'}
+IO   8.1s visibility visible
+IO   8.2s 1 rAF, untouched page | 16 0 15 16 15 16
+IO   8.3s 2 click on blank area | 16 15 16 16 15 16
+IO  12.3s 3 rAF, one text change before each | 15 16 1000 1000 1000 1000
+IO  18.3s 4 rAF, no further changes | 1000 1000 1000 1000 1000 1000
+IO  24.3s 5 bare mouseMoved | 1000 1000 1000 1000 1000 1000
+IO  30.3s 6 click on blank area | 1000 1000 1000 1000 1000 1000
+IO  40.3s MEASURE idle held page | 0 page reports | CPU {'browser': '0.3%', 'gpu-process': '0.1%', 'renderer': '0.2%', 'utility': '0.0%'} total 0.6% of one core
+IO  54.4s MEASURE round 1: held animated background page | 1.0 frames per second | CPU {'browser': '0.5%', 'gpu-process': '0.6%', 'renderer': '0.5%', 'utility': '0.3%'} total 1.8% of one core
+IO  57.4s screenshot 3.0s 5104 characters
+IO  70.4s MEASURE round 1: after the client was gone | 0.0 frames per second | CPU {'browser': '2.7%', 'gpu-process': '0.2%', 'renderer': '0.8%', 'utility': '1.3%'} total 4.9% of one core
+IO  84.5s MEASURE round 2: held animated background page | 1.0 frames per second | CPU {'browser': '0.5%', 'gpu-process': '0.8%', 'renderer': '0.6%', 'utility': '0.3%'} total 2.2% of one core
+IO  87.5s screenshot 3.0s 5104 characters
+IO 100.5s MEASURE round 2: after the client was gone | 0.0 frames per second | CPU {'browser': '0.5%', 'gpu-process': '0.1%', 'renderer': '0.5%', 'utility': '0.3%'} total 1.3% of one core
+IO 114.6s MEASURE round 3: held animated background page | 1.0 frames per second | CPU {'browser': '0.7%', 'gpu-process': '0.6%', 'renderer': '0.5%', 'utility': '0.3%'} total 2.1% of one core
+IO 117.6s screenshot 3.0s 5104 characters
+IO 130.6s MEASURE round 3: after the client was gone | 0.0 frames per second | CPU {'browser': '0.6%', 'gpu-process': '-1.3%', 'renderer': '0.5%', 'utility': '0.3%'} total 0.0% of one core
+
+DevTools listening on ws://127.0.0.1:52658/devtools/browser/dd1c1308-3ece-467f-82e2-36c1428c8428
+[2026-12-22T05:24:18.789Z INFO  gpui_windows::direct_write] Use Segoe UI as UI font.
+[2026-12-22T05:24:18.824Z INFO  ardia_profile] profiling on (main-thread stalls watched, freezes sampled)
+[2026-12-22T05:24:18.912Z INFO  ardia_app::boot] session from Primary (2 rows dropped), program control on
+[2026-12-22T05:24:19.196Z INFO  ardia_app::ipc::socket] control pipe at \\.\pipe\ardia-control-S-1-5-21-1326781838-1725453237-3268527573-500-a979b8944ca4b946
+[2026-12-22T05:24:19.201Z INFO  gpui_windows::directx_devices] Using GPU: Microsoft Basic Render Driver
+[2026-12-22T05:24:19.204Z INFO  gpui_windows::directx_devices] Created device with Direct3D 11.1 feature level.
+[2026-12-22T05:24:19.207Z ERROR ardia_app::coordinator::launch] a quit from the system won't ask first: this engine can't resolve engine prompts outside the desktop host
+[2026-12-22T05:24:19.592Z INFO  ardia_app::tab_lifecycle] Battery Saver off: {"active":false,"state":0}
+[2026-12-22T05:24:21.215Z WARN  ardia_app::reconcile] the first window's tabs didn't start within 2000 ms; opening the other windows
+

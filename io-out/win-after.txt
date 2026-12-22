@@ -1,0 +1,29 @@
+IO   3.0s one core is 1.71 billion cycles a second
+IO   3.1s version {'version': '0.2.53-nightly.5', 'engine': 'windows', 'started': True, 'shuttingDown': False, 'windows': 1, 'tabs': 1, 'liveTabs': 0, 'profiles': 1, 'focusedWindow': 'w-mxykwobxkbql-1', 'activeTab': 'tab-mxykwobxkbql-2'}
+IO   8.0s SWITCHES []
+IO   8.0s visibility visible
+IO   8.0s 1 rAF, untouched page | 0 0 15 16 16 15
+IO   8.1s 2 click on blank area | 16 16 15 16 15 16
+IO   8.2s 3 rAF, one text change before each | 16 15 16 16 15 16
+IO   8.3s 4 rAF, no further changes | 15 16 16 15 16 16
+IO   8.4s 5 bare mouseMoved | 15 16 15 16 16 15
+IO   8.5s 6 click on blank area | 16 16 15 16 15 16
+IO  38.5s MEASURE idle held page 1 | 0 page reports | CPU {'browser': '0.4%', 'gpu-process': '0.1%', 'renderer': '0.4%', 'utility': '0.1%'} total 0.9% of one core
+IO  48.5s MEASURE idle held page 2 | 0 page reports | CPU {'browser': '0.2%', 'gpu-process': '0.0%', 'renderer': '0.0%', 'utility': '0.0%'} total 0.2% of one core
+IO  58.5s MEASURE idle held page 3 | 0 page reports | CPU {'browser': '0.1%', 'gpu-process': '0.0%', 'renderer': '0.0%', 'utility': '0.0%'} total 0.1% of one core
+IO  62.6s FULL idle beyond the viewport | seconds, ! means no picture | 0.2 0.1 0.1 0.2 0.2 0.1 | size:colours ['825x661:35']
+IO  66.6s FULL idle viewport | seconds, ! means no picture | 0.1 0.1 0.1 0.1 0.1 0.1 | size:colours ['825x661:35']
+IO  76.7s FULL animated beyond the viewport | seconds, ! means no picture | 0.1 0.1 0.1 0.1 0.1 0.1 | size:colours ['825x661:36']
+IO  86.7s FULL animated viewport | seconds, ! means no picture | 0.1 0.1 0.1 0.1 0.1 0.2 | size:colours ['825x661:36']
+
+DevTools listening on ws://127.0.0.1:49361/devtools/browser/6f46a902-4d10-411f-9c3d-d3156b5aa617
+[2026-12-22T10:46:33.897Z INFO  gpui_windows::direct_write] Use Segoe UI as UI font.
+[2026-12-22T10:46:33.946Z INFO  ardia_profile] profiling on (main-thread stalls watched, freezes sampled)
+[2026-12-22T10:46:34.031Z INFO  ardia_app::boot] session from Primary (2 rows dropped), program control on
+[2026-12-22T10:46:34.301Z INFO  ardia_app::ipc::socket] control pipe at \\.\pipe\ardia-control-S-1-5-21-1326781838-1725453237-3268527573-500-a979b8944ca4b946
+[2026-12-22T10:46:34.309Z INFO  gpui_windows::directx_devices] Using GPU: Microsoft Basic Render Driver
+[2026-12-22T10:46:34.312Z INFO  gpui_windows::directx_devices] Created device with Direct3D 11.1 feature level.
+[2026-12-22T10:46:34.315Z ERROR ardia_app::coordinator::launch] a quit from the system won't ask first: this engine can't resolve engine prompts outside the desktop host
+[2026-12-22T10:46:34.465Z INFO  ardia_app::tab_lifecycle] Battery Saver off: {"active":false,"state":0}
+[2026-12-22T10:46:36.320Z WARN  ardia_app::reconcile] the first window's tabs didn't start within 2000 ms; opening the other windows
+

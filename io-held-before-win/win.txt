@@ -1,0 +1,29 @@
+IO   1.5s version {'version': '0.2.53-nightly.4', 'engine': 'windows', 'started': True, 'shuttingDown': False, 'windows': 1, 'tabs': 1, 'liveTabs': 0, 'profiles': 1, 'focusedWindow': 'w-mxy8wl1ra3uw-1', 'activeTab': 'tab-mxy8wl1ra3uw-2'}
+IO   6.6s visibility visible
+IO   6.7s 1 rAF, untouched page | 16 0 15 16 16 15
+IO   6.8s 2 click on blank area | 32 0 15 16 15 16
+IO  10.4s 3 rAF, one text change before each | 16 15 1000 594 1000 1000
+IO  16.4s 4 rAF, no further changes | 1000 1000 1000 1016 984 1000
+IO  22.4s 5 bare mouseMoved | 1000 1000 1000 1000 1000 1000
+IO  28.4s 6 click on blank area | 1000 1016 984 1016 984 1016
+IO  38.4s MEASURE idle held page | 0 page reports | CPU {'browser': '0.3%', 'gpu-process': '0.0%', 'renderer': '0.6%', 'utility': '0.2%'} total 1.1% of one core
+IO  52.5s MEASURE round 1: held animated background page | 1.0 frames per second | CPU {'browser': '0.9%', 'gpu-process': '0.0%', 'renderer': '0.3%', 'utility': '0.8%'} total 2.0% of one core
+IO  55.5s screenshot 3.0s 5104 characters
+IO  68.5s MEASURE round 1: after the client was gone | 0.0 frames per second | CPU {'browser': '2.0%', 'gpu-process': '0.0%', 'renderer': '0.6%', 'utility': '1.2%'} total 3.9% of one core
+IO  82.6s MEASURE round 2: held animated background page | 1.0 frames per second | CPU {'browser': '0.9%', 'gpu-process': '0.0%', 'renderer': '0.5%', 'utility': '1.4%'} total 2.8% of one core
+IO  85.6s screenshot 3.0s 5104 characters
+IO  98.6s MEASURE round 2: after the client was gone | 0.0 frames per second | CPU {'browser': '0.3%', 'gpu-process': '0.0%', 'renderer': '0.5%', 'utility': '0.3%'} total 1.1% of one core
+IO 112.7s MEASURE round 3: held animated background page | 1.0 frames per second | CPU {'browser': '1.2%', 'gpu-process': '0.0%', 'renderer': '1.2%', 'utility': '0.5%'} total 3.0% of one core
+IO 115.7s screenshot 3.0s 5104 characters
+IO 128.7s MEASURE round 3: after the client was gone | 0.0 frames per second | CPU {'browser': '0.3%', 'gpu-process': '0.0%', 'renderer': '0.9%', 'utility': '0.2%'} total 1.4% of one core
+[2026-12-22T05:10:34.126Z INFO  gpui_windows::direct_write] Use Segoe UI as UI font.
+
+DevTools listening on ws://127.0.0.1:59651/devtools/browser/2f70045e-013f-4b50-96d0-46ef43460578
+[2026-12-22T05:10:34.309Z INFO  ardia_profile] profiling on (main-thread stalls watched, freezes sampled)
+[2026-12-22T05:10:34.547Z INFO  ardia_app::boot] session from Primary (2 rows dropped), program control on
+[2026-12-22T05:10:34.871Z INFO  ardia_app::ipc::socket] control pipe at \\.\pipe\ardia-control-S-1-5-21-1326781838-1725453237-3268527573-500-a979b8944ca4b946
+[2026-12-22T05:10:34.877Z INFO  gpui_windows::directx_devices] Using GPU: Microsoft Basic Render Driver
+[2026-12-22T05:10:34.880Z INFO  gpui_windows::directx_devices] Created device with Direct3D 11.1 feature level.
+[2026-12-22T05:10:34.883Z ERROR ardia_app::coordinator::launch] a quit from the system won't ask first: this engine can't resolve engine prompts outside the desktop host
+[2026-12-22T05:10:35.298Z INFO  ardia_app::tab_lifecycle] Battery Saver off: {"active":false,"state":0}
+
