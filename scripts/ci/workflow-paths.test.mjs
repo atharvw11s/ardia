@@ -5570,6 +5570,7 @@ test("Verus and Kani use parallel checkouts and Verus caches tools with blobless
     "rust-toolchain.toml",
     "crates/ardia-sync-merge/Cargo.toml",
     "crates/ardia-sync-merge/src/lib.rs",
+    "packages/core-rs/Cargo.toml",
     "packages/core-rs/crates/ardia-sync-core/Cargo.toml",
     "third_party/gpui/gpui/Cargo.toml",
     ".github/pdd-kit/trust-gate.mjs",
