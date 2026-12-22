@@ -286,6 +286,46 @@ fn a_forgotten_purge_whose_save_lands_late_takes_nothing() {
     assert_eq!(browser.purge_files(), 0);
 }
 
+#[cfg(unix)]
+fn with_folder_mode(browser: &Browser, mode: u32, run: impl FnOnce()) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = browser.data.path().join(GRANTS_FOLDER);
+    let set = |mode| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode))
+            .expect("folder permissions");
+    };
+    set(mode);
+    run();
+    set(0o700);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_finished_purge_that_cannot_be_deleted_takes_nothing() {
+    let browser = Browser::new("purge-undeletable");
+    browser.quit_before_the_plugins_arrive(|browser| browser.clear(OWN));
+    let file = browser.purge_paths().remove(0);
+    with_folder_mode(&browser, 0o500, || forget(std::slice::from_ref(&file)));
+    assert!(on_disk_within(&file, Duration::from_secs(20)));
+    assert!(shows(&browser.journal(), OWN));
+    assert_eq!(browser.purge_files(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plugin_folder_that_cannot_be_listed_takes_every_address() {
+    let browser = Browser::new("purge-unlisted");
+    browser.quit_before_the_plugins_arrive(|browser| browser.clear(OWN));
+    with_folder_mode(&browser, 0o300, || {
+        if std::fs::read_dir(browser.data.path().join(GRANTS_FOLDER)).is_ok() {
+            return;
+        }
+        let next = browser.journal();
+        assert!(!shows(&next, OWN) && !shows(&next, OTHER));
+        assert!(!browser.on_disk(OWN) && !browser.on_disk(OTHER));
+    });
+}
+
 #[test]
 fn a_purge_stays_until_the_journal_is_rewritten() {
     let browser = Browser::new("purge-refused");

@@ -167,3 +167,32 @@ fn in_every_order_of_commits_and_reads_a_state_comes_with_its_own_revisions() {
     });
     assert!(orders > 100, "only {orders} orders ran");
 }
+
+#[test]
+fn a_change_counts_as_delivered_only_once_every_listener_has_seen_it() {
+    let store = Arc::new(BrowserStore::in_memory(
+        BrowserState::default(),
+        IdGen::with_launch("delivered"),
+    ));
+    let window = open_window(&store);
+    let (entered, delivering) = mpsc::channel();
+    let (release, held) = mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let seen = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&seen);
+    let _slow = store.subscribe(crate::Interest::Topics(Topics::ALL), move |_| {
+        let _ = entered.send(());
+        let _ = held.lock().recv_timeout(GIVE_UP);
+        *counted.lock() += 1;
+    });
+    let other = Arc::clone(&store);
+    let first = new_tab(window.clone());
+    let delivery = std::thread::spawn(move || other.dispatch(first).map(|_| ()));
+    delivering.recv_timeout(GIVE_UP).expect("a delivery starts");
+    store.dispatch(new_tab(window)).expect("a second change");
+    assert!(!store.delivered_within(Duration::from_millis(20)));
+    drop(release);
+    assert!(store.delivered_within(GIVE_UP));
+    assert_eq!(*seen.lock(), 2);
+    delivery.join().expect("no panic").expect("a tab");
+}

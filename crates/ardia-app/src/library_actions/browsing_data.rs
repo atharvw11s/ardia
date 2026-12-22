@@ -97,7 +97,6 @@ impl AppCoordinator {
         let carry_profile = self.store().snapshot().engine_profile(&profile);
         let change = self.begin_site_change();
         let holds_carries = request.site_data || request.history;
-        let cleared_profile = profile.clone();
         let reaches_plugins = request.history && !profile.is_incognito();
         let carries_settled =
             holds_carries.then(|| crate::webkit::site_data::begin_site_data_clear(&carry_profile));
@@ -202,9 +201,7 @@ impl AppCoordinator {
             let purge_saved = me
                 .upgrade()
                 .filter(|_| reaches_plugins && engine_cleared != Some(false))
-                .map(|me| {
-                    me.cleared_history_kept_from_plugins(&cleared_profile, PLUGIN_PURGE_WAIT)
-                });
+                .map(|me| me.cleared_history_kept_from_plugins(PLUGIN_PURGE_WAIT));
             let purge_saved = match purge_saved {
                 Some(saved) => saved.await.unwrap_or(false),
                 None => true,

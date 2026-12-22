@@ -160,7 +160,7 @@ fn own_profile() -> ardia_state::ProfileId {
 }
 
 fn kept_from_plugins(app: &AppCoordinator, wait: Duration) -> bool {
-    block_on(app.cleared_history_kept_from_plugins(&own_profile(), wait)).unwrap_or(false)
+    block_on(app.cleared_history_kept_from_plugins(wait)).unwrap_or(false)
 }
 
 fn clear_history(app: &AppCoordinator) {
@@ -206,7 +206,7 @@ fn history_cleared_after_the_loader_crashed_still_reaches_the_next_launch() {
 }
 
 #[test]
-fn a_clear_is_saved_even_while_another_thread_still_delivers_changes() {
+fn a_clear_during_the_handover_is_done_only_once_it_was_delivered_and_saved() {
     let _scope = crate::control_scope::ControlScope::isolated();
     let data = tempfile::tempdir().expect("data");
     let app = app(data.path());
@@ -235,15 +235,18 @@ fn a_clear_is_saved_even_while_another_thread_still_delivers_changes() {
             .map(|_| ())
     });
     delivering.recv_timeout(WAIT).expect("a delivery starts");
+    let gap = app.plugin_gap.lock().take();
     clear_history(&app);
+    let too_early = kept_from_plugins(&app, Duration::from_millis(50));
+    drop(release);
     let kept = kept_from_plugins(&app, WAIT);
     let saved = app
         .plugin_purge
         .lock()
         .clone()
         .is_some_and(|file| file.exists());
-    drop(release);
     delivery.join().expect("no panic").expect("a visit");
-    assert!(kept && saved);
+    assert!(!too_early && kept && saved);
+    drop(gap);
     app.retire_plugins_v3();
 }

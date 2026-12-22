@@ -98,18 +98,17 @@ impl AppCoordinator {
 
     pub(crate) fn cleared_history_kept_from_plugins(
         &self,
-        profile: &ardia_state::ProfileId,
         wait: Duration,
     ) -> futures::channel::oneshot::Receiver<bool> {
-        let state = self.store().snapshot();
-        let gap = self.plugin_gap.lock();
-        if let Some(gap) = gap.as_ref() {
-            gap.keep_cleared(&state, profile);
-        }
-        drop(gap);
+        let store = Arc::clone(self.store());
         let file = self.plugin_purge.lock().clone();
         crate::counted::prepare_in_background(None, "ardia-plugin-purge", move || {
-            file.is_none_or(|file| on_disk_within(&file, wait))
+            let deadline = std::time::Instant::now() + wait;
+            store.delivered_within(wait)
+                && file.is_none_or(|file| {
+                    let left = deadline.saturating_duration_since(std::time::Instant::now());
+                    on_disk_within(&file, left)
+                })
         })
     }
 

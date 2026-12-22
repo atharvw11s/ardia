@@ -56,6 +56,7 @@
     "crates/ardia-app/src/plugins/v3/host/layout.rs": ["fits_a_restore", "layout_json"],
     "crates/ardia-app/src/plugins/v3/host/state.rs": ["state_snapshot", "window_layout"],
     "crates/ardia-app/src/plugins/v3/host/state/watch.rs": ["capture", "diff"],
+    "crates/ardia-app/src/plugins/v3/launch_gap.rs": ["leaves_an_address"],
     "crates/ardia-app/src/plugins/v3/mod.rs": ["covers", "plugin_look"],
     "crates/ardia-app/src/policy/new_browser.rs": ["window_hosts_engine_profile"],
     "crates/ardia-app/src/popup_host/mod.rs": ["hold_wanted_pages"],

@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, VecDeque};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -23,14 +24,6 @@ pub struct Purges {
 }
 
 impl Purges {
-    pub fn note_cleared(&mut self, state: &BrowserState, profile: &ProfileId) -> bool {
-        if profile.is_incognito() {
-            return false;
-        }
-        let new_profile = self.profiles.insert(profile.to_string());
-        self.engine_profiles.insert(state.engine_profile(profile)) || new_profile
-    }
-
     pub fn note(
         &mut self,
         previous: &BrowserState,
@@ -38,8 +31,9 @@ impl Purges {
         history_deleted: &[ProfileId],
     ) -> bool {
         let before = self.clone();
-        for profile in history_deleted {
-            self.note_cleared(state, profile);
+        for profile in history_deleted.iter().filter(|id| !id.is_incognito()) {
+            self.profiles.insert(profile.to_string());
+            self.engine_profiles.insert(state.engine_profile(profile));
         }
         for (engine, history) in previous.history.iter() {
             if ProfileId::new(engine.as_str()).is_incognito() {
@@ -95,12 +89,19 @@ pub fn on_disk_within(file: &Path, wait: Duration) -> bool {
 
 pub(super) fn forget(files: &[PathBuf]) {
     for file in files {
-        if on_disk_within(file, LANDING_WAIT) {
-            let _ = std::fs::remove_file(file);
-        } else {
+        let gone = on_disk_within(file, LANDING_WAIT)
+            && std::fs::remove_file(file)
+                .map_or_else(|problem| problem.kind() == ErrorKind::NotFound, |()| true);
+        if !gone {
             Purges::default().save_later(file);
         }
     }
+}
+
+fn drop_every_address(events: &mut VecDeque<JournalEvent>) -> bool {
+    let before = events.len();
+    events.retain(|event| event.kind != NAVIGATION);
+    events.len() != before
 }
 
 fn is_purge(path: &Path) -> bool {
@@ -120,8 +121,14 @@ pub(super) struct OwedPurges {
 impl OwedPurges {
     pub(super) fn apply(data_dir: &Path, events: &mut VecDeque<JournalEvent>) -> OwedPurges {
         let mut owed = OwedPurges::default();
-        let Ok(entries) = std::fs::read_dir(data_dir.join(GRANTS_FOLDER)) else {
-            return owed;
+        let entries = match std::fs::read_dir(data_dir.join(GRANTS_FOLDER)) {
+            Ok(entries) => entries,
+            Err(problem) if problem.kind() == ErrorKind::NotFound => return owed,
+            Err(problem) => {
+                log::warn!(target: "ardia_app::plugins::v3", "the journal purges couldn't be listed, so every page address leaves the journal: {problem}");
+                owed.rewrite = drop_every_address(events);
+                return owed;
+            }
         };
         for file in entries.flatten().map(|entry| entry.path()) {
             if !is_purge(&file) {
@@ -137,7 +144,7 @@ impl OwedPurges {
                 }
                 None => {
                     log::warn!(target: "ardia_app::plugins::v3", "a journal purge couldn't be read, so every page address leaves the journal");
-                    events.retain(|event| event.kind != NAVIGATION);
+                    drop_every_address(events);
                 }
             }
             owed.rewrite |= events.len() != before;

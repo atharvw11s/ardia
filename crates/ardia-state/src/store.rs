@@ -712,6 +712,24 @@ impl BrowserStore {
         }
     }
 
+    pub fn delivered_within(&self, wait: Duration) -> bool {
+        let deadline = Instant::now() + wait;
+        loop {
+            let Some(turn) = self.shared.delivering.try_lock_until(deadline) else {
+                return false;
+            };
+            let settled = self.shared.pending.lock().is_empty();
+            drop(turn);
+            self.deliver();
+            if settled {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+        }
+    }
+
     pub fn has_unsaved_changes(&self) -> bool {
         let queue = self.shared.queue.lock();
         self.shared.persists && (queue.dirty.any() || queue.saving)
