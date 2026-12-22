@@ -77,26 +77,21 @@ impl Tab {
 }
 
 pub fn home_address(typed: &str) -> Option<String> {
-    let url = fixup_url(typed.trim())?;
-    let lower = url.to_ascii_lowercase();
-    let web = ["http://", "https://"].iter().any(|scheme| {
-        lower
-            .strip_prefix(scheme)
-            .and_then(|rest| rest.chars().next())
-            .is_some_and(|first| !"/?#".contains(first))
-    });
-    let page = lower
-        .strip_prefix("ardia://")
-        .and_then(|rest| rest.split(['/', '?', '#']).next())
-        .is_some_and(|page| !page.is_empty());
-    (web || url == "about:blank" || extension_page(&url) || page).then_some(url)
-}
-
-fn extension_page(url: &str) -> bool {
-    url.strip_prefix("chrome-extension://").is_some_and(|rest| {
-        let id_len = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        id_len == 32 && rest[..id_len].bytes().all(|b| (b'a'..=b'p').contains(&b))
-    })
+    let address = fixup_url(typed);
+    if address.is_empty() {
+        return None;
+    }
+    if crate::tabs::is_extension_url(&address) {
+        return Some(address);
+    }
+    if address == "about:blank" || address.starts_with("ardia://") {
+        return Some(address);
+    }
+    if address.contains(':') && !address.starts_with("http://") && !address.starts_with("https://")
+    {
+        return None;
+    }
+    Some(address)
 }
 
 pub fn home_url(settings: &Settings) -> Option<String> {
@@ -120,7 +115,11 @@ mod tests {
     #[test]
     fn a_saved_address_opens_only_while_new_tabs_open_a_page() {
         assert_eq!(home_url(&Settings::default()), None);
-        let set = with(SettingsPatch::new().set("newTabUrl", "example.com"));
+        let set = with(
+            SettingsPatch::new()
+                .set("newTabOpens", "page")
+                .set("newTabUrl", "example.com"),
+        );
         assert_eq!(home_url(&set).as_deref(), Some("https://example.com"));
         let bar = with(
             SettingsPatch::new()
