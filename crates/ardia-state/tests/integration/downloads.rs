@@ -1,6 +1,6 @@
 use crate::common::World;
 use ardia_state::actions::Action;
-use ardia_state::downloads::{Download, download_visible_in};
+use ardia_state::downloads::{Download, download_visible_in, downloads_closing_cancels};
 use ardia_state::windows::WindowKind;
 use ardia_state::{ProfileId, WindowId};
 use serde_json::json;
@@ -96,8 +96,21 @@ fn a_private_sessions_downloads_go_with_its_last_window_and_late_events_stay_out
     assert_eq!(ids(&w, &p1), ["private1"]);
     assert!(ids(&w, &a).is_empty());
     assert_eq!(ids(&w, &b), ["regular2"]);
+    assert_eq!(
+        [&p2, &p2b, &p1, &a, &b].map(|id| downloads_closing_cancels(&w.state, id)),
+        [0; 5]
+    );
     let out = w.act(Action::CloseWindow { window: p2 });
     assert!(out.ended_downloads.is_empty());
+    assert_eq!(
+        downloads_closing_cancels(&w.state, &p2b),
+        1,
+        "the last private window of its session"
+    );
+    assert_eq!(
+        [&p1, &b].map(|id| downloads_closing_cancels(&w.state, id)),
+        [0; 2]
+    );
     assert_eq!(ids(&w, &p2b), ["private2"]);
     let out = w.act(Action::CloseWindow { window: p2b });
     assert_eq!(

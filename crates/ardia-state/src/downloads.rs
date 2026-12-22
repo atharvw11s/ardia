@@ -1,3 +1,7 @@
+mod closing;
+
+pub use closing::downloads_closing_cancels;
+
 use crate::ids::{DownloadId, ProfileId, WindowId};
 use crate::json::{self, Fields};
 use crate::macros::string_enum;
