@@ -201,7 +201,7 @@ pub(super) fn shoot() {
     pages();
     live();
 }
-fn finished(id: &str, name: &str) -> Download {
+pub(super) fn finished(id: &str, name: &str) -> Download {
     Download {
         id: ardia_state::DownloadId::new(id),
         url: format!("https://files.example/{name}"),

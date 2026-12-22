@@ -1,0 +1,237 @@
+From a45be7f37340694c1bccd491b75c4f67ef624075 Mon Sep 17 00:00:00 2001
+From: Mantra Patel <87142457+mantrakp04@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 16:22:17 +0530
+Subject: [PATCH] Say what really happens to downloads when a window closes
+
+---
+ crates/ardia-state/src/downloads.rs           |  4 ++
+ crates/ardia-state/src/downloads/closing.rs   | 31 ++++++++++
+ .../tests/integration/downloads.rs            | 15 ++++-
+ crates/ardia-ui/src/i18n/zh_hans.json         |  3 +
+ crates/ardia-ui/src/popovers/prompts.rs       | 59 ++++++++++++++++---
+ crates/ardia-ui/src/window/browser_window.rs  | 11 +---
+ 6 files changed, 105 insertions(+), 18 deletions(-)
+ create mode 100644 crates/ardia-state/src/downloads/closing.rs
+
+diff --git a/crates/ardia-state/src/downloads.rs b/crates/ardia-state/src/downloads.rs
+index f556871e6e4..5abbcc38275 100644
+--- a/crates/ardia-state/src/downloads.rs
++++ b/crates/ardia-state/src/downloads.rs
+@@ -1,3 +1,7 @@
++mod closing;
++
++pub use closing::downloads_closing_cancels;
++
+ use crate::ids::{DownloadId, ProfileId, WindowId};
+ use crate::json::{self, Fields};
+ use crate::macros::string_enum;
+diff --git a/crates/ardia-state/src/downloads/closing.rs b/crates/ardia-state/src/downloads/closing.rs
+new file mode 100644
+index 00000000000..35eb2fca559
+--- /dev/null
++++ b/crates/ardia-state/src/downloads/closing.rs
+@@ -0,0 +1,31 @@
++use super::{download_session, private_session};
++use crate::ids::WindowId;
++use crate::state::BrowserState;
++use crate::windows::WindowKind;
++
++pub fn downloads_closing_cancels(state: &BrowserState, window: &WindowId) -> usize {
++    let private = |id: &WindowId| {
++        state
++            .window(id.as_str())
++            .filter(|w| w.kind == WindowKind::Incognito)
++            .and_then(|w| private_session(state, &w.profile_id))
++    };
++    let Some(session) = private(window) else {
++        return 0;
++    };
++    if state
++        .windows
++        .keys()
++        .any(|other| other != window && private(other).as_deref() == Some(session.as_str()))
++    {
++        return 0;
++    }
++    state
++        .downloads
++        .items()
++        .iter()
++        .filter(|d| {
++            d.is_active() && download_session(state, d).as_deref() == Some(session.as_str())
++        })
++        .count()
++}
+diff --git a/crates/ardia-state/tests/integration/downloads.rs b/crates/ardia-state/tests/integration/downloads.rs
+index 366eecce1a7..da636c9d6d1 100644
+--- a/crates/ardia-state/tests/integration/downloads.rs
++++ b/crates/ardia-state/tests/integration/downloads.rs
+@@ -1,6 +1,6 @@
+ use crate::common::World;
+ use ardia_state::actions::Action;
+-use ardia_state::downloads::{Download, download_visible_in};
++use ardia_state::downloads::{Download, download_visible_in, downloads_closing_cancels};
+ use ardia_state::windows::WindowKind;
+ use ardia_state::{ProfileId, WindowId};
+ use serde_json::json;
+@@ -96,8 +96,21 @@ fn a_private_sessions_downloads_go_with_its_last_window_and_late_events_stay_out
+     assert_eq!(ids(&w, &p1), ["private1"]);
+     assert!(ids(&w, &a).is_empty());
+     assert_eq!(ids(&w, &b), ["regular2"]);
++    assert_eq!(
++        [&p2, &p2b, &p1, &a, &b].map(|id| downloads_closing_cancels(&w.state, id)),
++        [0; 5]
++    );
+     let out = w.act(Action::CloseWindow { window: p2 });
+     assert!(out.ended_downloads.is_empty());
++    assert_eq!(
++        downloads_closing_cancels(&w.state, &p2b),
++        1,
++        "the last private window of its session"
++    );
++    assert_eq!(
++        [&p1, &b].map(|id| downloads_closing_cancels(&w.state, id)),
++        [0; 2]
++    );
+     assert_eq!(ids(&w, &p2b), ["private2"]);
+     let out = w.act(Action::CloseWindow { window: p2b });
+     assert_eq!(
+diff --git a/crates/ardia-ui/src/i18n/zh_hans.json b/crates/ardia-ui/src/i18n/zh_hans.json
+index f811ef4342a..da528ce4366 100644
+--- a/crates/ardia-ui/src/i18n/zh_hans.json
++++ b/crates/ardia-ui/src/i18n/zh_hans.json
+@@ -5,6 +5,7 @@
+  "Add one to keep its site data apart.": "添加容器以隔离网站数据。",
+  "Also center when clicking the address": "点击地址时也在中央打开",
+  "Choose In the center for ⌘L and turn off Minimalism mode": "为 ⌘L 选择“在中央”并关闭极简模式",
++ "Closing this window cancels it.": "关闭此窗口将取消此下载。",
+  "Conflicts": "冲突",
+  "Connect for meeting alerts, a countdown and a preview of your day.": "连接日历以获取会议提醒、倒计时和日程预览。",
+  "Copies cookies to the other engine when switching.": "切换时将 Cookie 复制到另一个引擎。",
+@@ -26,6 +27,7 @@
+  "Hide Password": "隐藏密码",
+  "Hold the right mouse button and draw on a page.": "按住鼠标右键并在网页上绘制手势。",
+  "Import a CSV above, or save a password when you sign in to a site.": "在上方导入 CSV 文件，或在登录网站时保存密码。",
++ "It keeps downloading after you close this window.": "关闭此窗口后，此下载仍会继续。",
+  "Its profile is gone, so these links use Ardia's usual routing. Pick another.": "此个人资料已删除，链接将按 Ardia 的常规规则打开。请选择其他个人资料。",
+  "Joining a call puts its tabs in a group, even without calendar access.": "加入通话时会将相关标签页分组，无需日历访问权限。",
+  "Kept dark so text stays readable": "保持深色以确保文字清晰",
+@@ -67,6 +69,7 @@
+  "Switching tabs…": "切换标签页…",
+  "Tab containers aren’t available on this system yet.": "此系统暂不支持标签页容器。",
+  "These sites stay awake and don’t trigger busy tab warnings.": "这些网站不会休眠，也不会触发标签页繁忙警告。",
++ "They keep downloading after you close this window.": "关闭此窗口后，这些下载仍会继续。",
+  "This Profile will be removed from Ardia, but its browsing data stays on this computer. This action cannot be undone.": "此个人资料将从 Ardia 中移除，但其浏览数据会保留在这台电脑上。此操作无法撤销。",
+  "This card will no longer be offered at checkout.": "结账时将不再提供这张卡。",
+  "This removes all custom keyboard and mouse shortcuts ({count}), including hidden ones.": "将移除全部 {count} 项自定义键盘和鼠标快捷键，包括当前隐藏的快捷键。",
+diff --git a/crates/ardia-ui/src/popovers/prompts.rs b/crates/ardia-ui/src/popovers/prompts.rs
+index 0b0b9ca060f..e21df41d642 100644
+--- a/crates/ardia-ui/src/popovers/prompts.rs
++++ b/crates/ardia-ui/src/popovers/prompts.rs
+@@ -15,18 +15,34 @@ pub fn request_id(tab: &Tab, index: usize) -> String {
+     format!("{}#{index}", tab.id)
+ }
+ 
+-pub fn close_with_downloads(c: &Chrome, page: Rect, count: usize) -> AnyElement {
++pub fn downloads_warning(active: usize, cancelled: usize) -> (SharedString, &'static str) {
++    let (count, message) = match (active, cancelled) {
++        (_, 1) => (1, "Closing this window cancels it."),
++        (_, 2..) => (cancelled, "Closing this window cancels them."),
++        (0 | 1, _) => (1, "It keeps downloading after you close this window."),
++        _ => (active, "They keep downloading after you close this window."),
++    };
++    let title = if count == 1 {
++        SharedString::new_static("A download is still in progress")
++    } else {
++        format!("{count} downloads are still in progress").into()
++    };
++    (title, message)
++}
++
++pub fn close_with_downloads(c: &Chrome, page: Rect) -> AnyElement {
++    let downloads = c.state.downloads.items();
++    let (title, message) = downloads_warning(
++        downloads.iter().filter(|d| d.is_active()).count(),
++        ardia_state::downloads::downloads_closing_cancels(c.state, &c.window.id),
++    );
+     let body = prompt_body(
+         c,
+         PromptBody {
+             icons: vec!["arrow.down.circle"],
+             image: None,
+-            title: if count == 1 {
+-                SharedString::new_static("A download is still in progress")
+-            } else {
+-                format!("{count} downloads are still in progress").into()
+-            },
+-            message: Some("Closing this window cancels them.".into()),
++            title,
++            message: Some(message.into()),
+             detail: Vec::new(),
+             buttons: vec![
+                 pill(
+@@ -62,3 +78,32 @@ pub fn close_with_downloads(c: &Chrome, page: Rect, count: usize) -> AnyElement
+         ))
+         .into_any_element()
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::downloads_warning;
++
++    #[test]
++    fn the_download_warning_says_what_closing_really_does() {
++        let words = |active, cancelled| {
++            let (title, message) = downloads_warning(active, cancelled);
++            format!("{title}: {message}")
++        };
++        assert_eq!(
++            words(1, 0),
++            "A download is still in progress: It keeps downloading after you close this window."
++        );
++        assert_eq!(
++            words(3, 0),
++            "3 downloads are still in progress: They keep downloading after you close this window."
++        );
++        assert_eq!(
++            words(1, 1),
++            "A download is still in progress: Closing this window cancels it."
++        );
++        assert_eq!(
++            words(5, 2),
++            "2 downloads are still in progress: Closing this window cancels them."
++        );
++    }
++}
+diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
+index 506b7dac65b..40c5f932280 100644
+--- a/crates/ardia-ui/src/window/browser_window.rs
++++ b/crates/ardia-ui/src/window/browser_window.rs
+@@ -5953,12 +5953,6 @@ impl BrowserWindowView {
+         ) {
+             window.request_animation_frame();
+         }
+-        let active_downloads = state
+-            .downloads
+-            .items()
+-            .iter()
+-            .filter(|d| d.is_active())
+-            .count();
+         let resize_emit = self.emit.clone();
+         let edge = layout.trailing;
+         let sidebar_x = layout.peek.or(layout.sidebar).map_or(0.0, |s| s.x);
+@@ -6683,10 +6677,7 @@ impl BrowserWindowView {
+                 |this, tour| this.child(deferred(tour).with_priority(3)),
+             )
+             .when(self.confirm_close, |this| {
+-                this.child(
+-                    deferred(close_with_downloads(&chrome, page, active_downloads.max(1)))
+-                        .with_priority(3),
+-                )
++                this.child(deferred(close_with_downloads(&chrome, page)).with_priority(3))
+             });
+         let body = body.children(super::preview_hooks::pill_overlay(cx));
+         if crate::sidebar::hover_card::has_pending_leave(self.window_id.as_str()) {
+-- 
+2.54.0 (Apple Git-157)
+

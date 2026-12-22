@@ -245,3 +245,33 @@ pub(super) fn film_a_letter_top_app_sent_to_sign_in() {
         hold(&mut shot, 40);
     }
 }
+
+pub(super) fn shoot_the_downloads_warning() {
+    for (name, count, private) in [("one", 1, false), ("three", 3, false), ("private", 1, true)] {
+        let cx = headless();
+        let host = MockUiHost::fresh();
+        let kind = if private {
+            WindowKind::Incognito
+        } else {
+            WindowKind::Main
+        };
+        let window = host
+            .open_window(kind, Some("https://example.com/docs/start"))
+            .expect("a window");
+        for n in 0..count {
+            let mut download = super::design_review::finished(&format!("d{n}"), "report.pdf");
+            download.state = ardia_state::downloads::DownloadState::Downloading;
+            download.received = 3.0;
+            download.profile = Some(String::new());
+            download.off_the_record = Some(private);
+            host.dispatch(Action::UpsertDownload {
+                download: Box::new(download),
+            });
+        }
+        let mut shot = Shot::show(cx, host, window);
+        shot.settle();
+        key(&mut shot, "ctrl-shift-w");
+        shot.settle();
+        shot.save(&format!("downloads-warning-{name}"), 0, 300);
+    }
+}

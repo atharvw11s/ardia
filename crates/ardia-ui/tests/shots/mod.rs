@@ -452,6 +452,7 @@ pub fn main() {
             drag_and_drop::film_a_cross_section_stack_in_a_live_folder,
         ),
         ("top-app-sign-in", top_apps::film_a_top_app_sent_to_sign_in),
+        ("downloads-warning", top_apps::shoot_the_downloads_warning),
         (
             "top-app-letter-sign-in",
             top_apps::film_a_letter_top_app_sent_to_sign_in,
