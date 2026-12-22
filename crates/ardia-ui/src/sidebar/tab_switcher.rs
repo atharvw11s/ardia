@@ -439,29 +439,16 @@ pub fn session_tab_ids(
     now: Millis,
 ) -> Vec<TabId> {
     let active = state.active_tab(window).map(|t| t.id.clone());
-    let recent = recent_tab_ids_unfiltered(state, window);
-    let started = |id: &TabId| {
-        state
-            .tab(id.as_str())
-            .is_some_and(|t| t.last_active_at >= session_start || t.created_at >= session_start)
+    let used_lately = |id: &TabId| {
+        state.tab(id.as_str()).is_some_and(|t| {
+            t.last_active_at.max(t.created_at) >= session_start
+                || now - t.last_active_at < STALE_AFTER_MS
+        })
     };
-    let from_session: Vec<TabId> = recent
-        .iter()
-        .filter(|id| Some(*id) == active.as_ref() || started(id))
-        .cloned()
-        .collect();
-    if from_session.len() >= 2 {
-        return from_session;
-    }
-    recent
+    recent_tab_ids_unfiltered(state, window)
         .into_iter()
         .enumerate()
-        .filter(|(i, id)| {
-            *i < 2
-                || state
-                    .tab(id.as_str())
-                    .is_some_and(|t| now - t.last_active_at < STALE_AFTER_MS)
-        })
+        .filter(|(i, id)| *i < 2 || Some(id) == active.as_ref() || used_lately(id))
         .map(|(_, id)| id)
         .collect()
 }
@@ -2960,6 +2947,51 @@ mod tests {
             );
             session.show(&expected);
         }
+    }
+
+    #[test]
+    fn switching_between_two_tabs_never_drops_the_others_used_today() {
+        let mut session = Session::new();
+        let a = session.open("a", None, false);
+        let b = session.open("b", None, false);
+        let first_press = session.now + 1;
+        let listed = |session: &Session| {
+            let state = session.store.snapshot();
+            session.names(session_tab_ids(
+                &state,
+                session.window.as_str(),
+                first_press,
+                session.now,
+            ))
+        };
+        assert_eq!(listed(&session), ["b", "a", "x"]);
+        session.show(&a);
+        assert_eq!(listed(&session), ["a", "b", "x"]);
+        session.show(&b);
+        assert_eq!(listed(&session), ["b", "a", "x"]);
+        session.show(&a);
+        assert_eq!(listed(&session), ["a", "b", "x"]);
+    }
+
+    #[test]
+    fn a_tab_from_before_today_is_listed_only_when_used_since_the_session_began() {
+        let mut session = Session::new();
+        session.open("old", None, false);
+        session.now += STALE_AFTER_MS / 2;
+        let kept = session.open("kept", None, false);
+        let session_start = session.now;
+        session.now += STALE_AFTER_MS;
+        session.open("a", None, false);
+        session.open("b", None, false);
+        let listed = |session_start: Millis| {
+            let state = session.store.snapshot();
+            let window = session.window.as_str();
+            session.names(session_tab_ids(&state, window, session_start, session.now))
+        };
+        assert_eq!(listed(session_start), ["b", "a", "kept"]);
+        assert_eq!(listed(session.now + 1), ["b", "a"]);
+        assert_eq!(listed(0), ["b", "a", "kept", "old", "x"]);
+        assert!(session.store.snapshot().tabs.contains_key(&kept));
     }
 
     #[test]
