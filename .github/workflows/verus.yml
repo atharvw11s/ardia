@@ -66,9 +66,8 @@ jobs:
             /Cargo.toml
             /Cargo.lock
             /rust-toolchain.toml
-            /**/Cargo.toml
             /crates/
-            /packages/core-rs/
+            /packages/core-rs/crates/
             /third_party/gpui/
             /.github/pdd-kit/
             /scripts/ci/linux-node24.sh
@@ -109,7 +108,8 @@ jobs:
           rustup_log="$RUNNER_TEMP/verus-rustup.log"
           rustup_pid=""
           trap 'if [ -n "$rustup_pid" ]; then kill "$rustup_pid" 2>/dev/null || true; wait "$rustup_pid" 2>/dev/null || true; fi' EXIT
-          if ! RUSTUP_AUTO_INSTALL=0 rustup component list --installed --toolchain "$VERUS_RUST_TOOLCHAIN" 2>/dev/null | grep -Fqx "rust-src"; then
+          installed_components="$(RUSTUP_AUTO_INSTALL=0 rustup component list --installed --toolchain "$VERUS_RUST_TOOLCHAIN" 2>/dev/null || true)"
+          if ! grep -Fx "rust-src" >/dev/null <<<"$installed_components"; then
             scripts/ci/rustup.sh toolchain install "$VERUS_RUST_TOOLCHAIN" --profile minimal --component rust-src >"$rustup_log" 2>&1 &
             rustup_pid=$!
           fi
@@ -136,6 +136,7 @@ jobs:
           eval "$env_lines"
           found=0
           while IFS= read -r manifest; do
+            [ -f "$manifest" ] || continue
             grep -q '^\[package\.metadata\.verus\]' "$manifest" || continue
             found=1
             crate="$(dirname "$manifest")"
