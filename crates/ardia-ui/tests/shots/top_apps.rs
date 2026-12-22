@@ -245,3 +245,79 @@ pub(super) fn film_a_letter_top_app_sent_to_sign_in() {
         hold(&mut shot, 40);
     }
 }
+
+pub(super) fn shoot_active_emoji_pins() {
+    use ardia_state::model::TabPin;
+    use ardia_theme::{IconTheme, RgbaColor};
+    let icon = "https://site.example/favicon.ico";
+    let pins: [(&str, Option<&str>, TabPin); 8] = [
+        ("site", None, TabPin::TILE),
+        ("rocket", Some("\u{1F680}"), TabPin::TILE),
+        ("heart", Some("\u{2764}\u{FE0F}"), TabPin::TILE),
+        ("frog", Some("\u{1F438}"), TabPin::TILE),
+        ("row-site", None, TabPin::Row),
+        ("row-rocket", Some("\u{1F680}"), TabPin::Row),
+        ("row-heart", Some("\u{2764}\u{FE0F}"), TabPin::Row),
+        ("row-frog", Some("\u{1F438}"), TabPin::Row),
+    ];
+    for style in ["glass", "classic"] {
+        for appearance in ["light", "dark"] {
+            let mut tabs = Vec::new();
+            let mut shot = Shot::open(|host, window| {
+                host.dispatch(Action::UpdateSettings {
+                    patch: SettingsPatch::new()
+                        .set("appearance", appearance)
+                        .set("interfaceStyle", style),
+                    from_sync: false,
+                });
+                host.set_favicon_image(icon, drawn_icon(plain_mark([217, 48, 37])));
+                for (name, emoji, pin) in &pins {
+                    let tab = host
+                        .store()
+                        .dispatch(Action::NewTab {
+                            window: window.clone(),
+                            tab: NewTab {
+                                url: Some(format!("https://site.example/{name}")),
+                                ..NewTab::default()
+                            },
+                        })
+                        .expect("a new tab")
+                        .tab
+                        .expect("a tab id");
+                    host.dispatch(Action::UpdatePage {
+                        tab: tab.clone(),
+                        update: ardia_state::actions::PageUpdate {
+                            title: Some((*name).into()),
+                            favicon: Some(Some(icon.into())),
+                            ..Default::default()
+                        },
+                    });
+                    if let Some(emoji) = emoji {
+                        host.dispatch(Action::SetTabIcon {
+                            tab: tab.clone(),
+                            icon: Some((*emoji).into()),
+                        });
+                        host.set_icon_theme(tab.clone(), IconTheme::Default);
+                    } else {
+                        host.set_icon_theme(
+                            tab.clone(),
+                            IconTheme::Blur {
+                                mean: RgbaColor::hex(0xD93025),
+                                spread: 0.1,
+                            },
+                        );
+                    }
+                    host.dispatch(Action::SetPin {
+                        tab: tab.clone(),
+                        pin: Some(pin.clone()),
+                    });
+                    tabs.push(tab);
+                }
+            });
+            for (tab, (name, ..)) in tabs.iter().zip(&pins) {
+                shot.act(Action::ActivateTab { tab: tab.clone() });
+                shot.save(&format!("emoji-pin-{style}-{appearance}-{name}"), 0, 330);
+            }
+        }
+    }
+}
