@@ -8,6 +8,7 @@ mod cancel_fresh_tab;
 mod cli_model_parity;
 mod close_counts;
 mod close_in_group;
+mod close_shared_top_app;
 mod cmd_w_termination;
 mod containers;
 mod downloads;
