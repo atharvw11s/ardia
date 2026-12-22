@@ -66,7 +66,9 @@ jobs:
             /Cargo.toml
             /Cargo.lock
             /rust-toolchain.toml
+            /.cargo/
             /crates/
+            /packages/core-rs/.cargo/
             /packages/core-rs/Cargo.toml
             /packages/core-rs/crates/
             /third_party/gpui/
@@ -137,13 +139,15 @@ jobs:
           eval "$env_lines"
           found=0
           while IFS= read -r manifest; do
-            [ -f "$manifest" ] || continue
-            grep -q '^\[package\.metadata\.verus\]' "$manifest" || continue
+            if [ ! -f "$manifest" ]; then
+              echo "::error::$manifest declares [package.metadata.verus] but is not in verus.yml sparse-checkout"
+              exit 1
+            fi
             found=1
             crate="$(dirname "$manifest")"
             echo "== $crate"
             (cd "$crate" && node "$GITHUB_WORKSPACE/.github/pdd-kit/trust-gate.mjs" verus --crate .)
-          done < <(git ls-files 'Cargo.toml' '*/Cargo.toml')
+          done < <(git grep --cached -l '^\[package\.metadata\.verus\]' -- 'Cargo.toml' '*/Cargo.toml')
           [ "$found" = 1 ]
       - if: ${{ success() && steps.pdd-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         continue-on-error: true

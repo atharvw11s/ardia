@@ -5568,8 +5568,10 @@ test("Verus and Kani use parallel checkouts and Verus caches tools with blobless
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
+    ".cargo/config.toml",
     "crates/ardia-sync-merge/Cargo.toml",
     "crates/ardia-sync-merge/src/lib.rs",
+    "packages/core-rs/.cargo/config.toml",
     "packages/core-rs/Cargo.toml",
     "packages/core-rs/crates/ardia-sync-core/Cargo.toml",
     "third_party/gpui/gpui/Cargo.toml",
@@ -5602,6 +5604,10 @@ test("Verus and Kani use parallel checkouts and Verus caches tools with blobless
   const rustupStart = install.run.indexOf('scripts/ci/rustup.sh toolchain install "$VERUS_RUST_TOOLCHAIN"');
   const pddInstall = install.run.indexOf('"$HOME/.local/bin/pdd-kit" tool verus install');
   const rustupWait = install.run.lastIndexOf('wait "$rustup_pid"');
-  assert.ok(rustupStart >= 0 && pddInstall >= 0 && rustupWait >= 0);
+  const rustupExit = install.run.indexOf('exit "$rustup_rc"', rustupWait);
+  assert.ok(rustupStart >= 0 && pddInstall >= 0 && rustupWait >= 0 && rustupExit > rustupWait);
   assert.ok(rustupStart < pddInstall && pddInstall < rustupWait);
+  const verify = steps.find((s) => s.name === "Verify every Verus crate and require a justified trust account");
+  assert.match(verify.run, /git grep --cached -l '\^\\\[package\\\.metadata\\\.verus\\\]'/);
+  assert.match(verify.run, /\[ ! -f "\$manifest" \]/);
 });
