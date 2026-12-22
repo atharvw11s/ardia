@@ -19,6 +19,7 @@ with Memory Saver on Maximum, and says for each page whether it was kept or lost
   --watch-minutes N     after the verdicts, keep clicking and watching for a stuck window this long (default 0)
   --beat-seconds N      seconds between two clicks in the front page (default 5)
   --no-sandbox          pass --no-sandbox to Ardia
+  --label NAME          what the table at the end calls this build (default: its version)
   --env NAME=VALUE      an extra environment variable for Ardia (repeatable)
 
 Exits 0 when the run gave a verdict for every page and it matches --expect, 1 when it doesn't match, and 3 when the run
@@ -37,7 +38,10 @@ export const SUBJECTS = [
   { name: "plain", kind: "plain", role: "must sleep" },
   { name: "plain-last", kind: "plain", role: "must sleep" },
 ];
-const MENU_PAGE = { name: "menu-socket", kind: "socket" };
+const MENU_PAGES = [
+  { name: "menu-socket", kind: "socket", what: "a page with an open socket" },
+  { name: "menu-receipt", kind: "form", what: "a receipt that came from a form" },
+];
 const GIB = 1024 ** 3;
 
 export const keptOnMaximum = (bytes) => Math.min(8, Math.max(4, Math.round((bytes / GIB) * 0.25)));
@@ -46,7 +50,7 @@ export const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 export class NoResult extends Error {}
 
 export function parseArgs(argv) {
-  const options = { app: null, pkg: null, out: null, repo: process.cwd(), expect: "any", waitMinutes: 45, watchMinutes: 0, beatSeconds: 5, noSandbox: false, env: {} };
+  const options = { app: null, pkg: null, out: null, repo: process.cwd(), expect: "any", waitMinutes: 45, watchMinutes: 0, beatSeconds: 5, noSandbox: false, label: null, env: {} };
   const words = [...argv];
   const next = (flag) => words.shift() ?? fail(`${flag} needs a value`);
   const fail = (why) => {
@@ -66,6 +70,7 @@ export function parseArgs(argv) {
     else if (flag === "--wait-minutes") options.waitMinutes = number(flag);
     else if (flag === "--watch-minutes") options.watchMinutes = number(flag);
     else if (flag === "--beat-seconds") options.beatSeconds = number(flag);
+    else if (flag === "--label") options.label = next(flag);
     else if (flag === "--no-sandbox") options.noSandbox = true;
     else if (flag === "--env") {
       const [, name, value] = /^([A-Za-z_]\w*)=(.*)$/s.exec(next(flag)) ?? fail("--env needs NAME=VALUE");
@@ -89,6 +94,12 @@ export function expected(role, expect) {
   return role === "must sleep" ? "lost" : expect;
 }
 
+export function tableRow({ name, label, slept, verdict, answer, reason, want, wrong }) {
+  const work = { kept: "still there", safe: "still there", lost: "lost", gone: "lost" }[verdict];
+  const shown = answer ? work : slept && verdict === "lost" ? "lost: the page didn't come back by itself" : "unclear: the page gave no answer when it was opened again";
+  return `| ${name} | ${label} | ${slept ? "slept" : "stayed awake"} | ${shown} | ${reason ?? "none logged"} | ${want ? (wrong ? "NO" : "yes") : "record only"} |`;
+}
+
 const did = (value) => (value ? "yes" : "no");
 
 export function serverSaw(facts, lockHeld) {
@@ -104,7 +115,8 @@ export function sleepReasons(log) {
   const reasons = new Map();
   for (const line of log.replace(/\x1b\[[0-9;]*m/g, "").split("\n")) {
     const found = /([\w-]+) (slept: .*|stays awake: .*)$/.exec(line.trim());
-    if (found) reasons.set(found[1], [...(reasons.get(found[1]) ?? []), found[2]]);
+    const said = reasons.get(found?.[1]) ?? [];
+    if (found && said.at(-1) !== found[2]) reasons.set(found[1], [...said, found[2]]);
   }
   return reasons;
 }
@@ -125,9 +137,10 @@ export function colourArea({ width, height, pixels }, [r, g, b], tolerance = 6) 
   return count < 10_000 ? null : { x: Math.round(sumX / count), y: Math.round(sumY / count), pixels: count * 4 };
 }
 
-export async function run(app, { subjects = SUBJECTS, expect = "any", waitMs, watchMs = 0, beatMs = 5_000, keep, print, note, settleMs = 200_000, pollMs = 10_000, answerMs = 20_000, menuMs = 30_000, updateMs, stepMs }) {
+export async function run(app, { subjects = SUBJECTS, expect = "any", waitMs, watchMs = 0, beatMs = 5_000, keep, print, note, settleMs = 200_000, pollMs = 10_000, answerMs = 20_000, menuMs = 30_000, label = "this build", updateMs, stepMs }) {
   const fronts = Array.from({ length: keep }, (_, index) => ({ name: `front-${index + 1}`, kind: "front" }));
-  const pages = [...subjects, MENU_PAGE, ...fronts];
+  const pages = [...subjects, ...MENU_PAGES, ...fronts];
+  const table = [];
   const server = await startPages(pages, { updateMs, stepMs });
   const tabs = new Map();
   const started = new Map();
@@ -164,6 +177,20 @@ export async function run(app, { subjects = SUBJECTS, expect = "any", waitMs, wa
     const kindDone = () => (kind === "form" ? server.reports(name, "loaded").find((report) => report.state === "receipt") : server.reports(name, "done")[0]);
     await click(name, startColour);
     started.set(name, await until(kindDone, 30_000, `a click on ${name} did nothing`));
+  };
+  const hear = async (mark, name) => {
+    const heard = () => server.since(mark, name).filter((report) => ["shown", "loaded"].includes(report.type)).at(-1);
+    let answer = null;
+    const wait = Date.now() + answerMs;
+    while (!(answer = heard()) && Date.now() < wait) await pause(100);
+    if (answer) return answer;
+    const frame = await app.capture();
+    const at = colourArea(frame, doneColour(server.page(name).index)) ?? colourArea(frame, startColour(server.page(name).index));
+    if (!at) return null;
+    await app.click(at);
+    const again = Date.now() + answerMs;
+    while (!(answer = server.since(mark, name).at(-1)) && Date.now() < again) await pause(100);
+    return answer ?? null;
   };
   const lockHeld = () => server.reports(front, "locks").at(-1)?.held.includes("editing-lock");
 
@@ -284,18 +311,7 @@ export async function run(app, { subjects = SUBJECTS, expect = "any", waitMs, wa
     for (const { name, role, issue } of subjects) {
       const mark = server.mark();
       await app.activate(tabs.get(name));
-      const heard = () => server.since(mark, name).filter((report) => ["shown", "loaded"].includes(report.type)).at(-1);
-      let answer = null;
-      const wait = Date.now() + answerMs;
-      while (!(answer = heard()) && Date.now() < wait) await pause(100);
-      if (!answer) {
-        const at = colourArea(await app.capture(), doneColour(server.page(name).index)) ?? colourArea(await app.capture(), startColour(server.page(name).index));
-        if (at) {
-          await app.click(at);
-          const again = Date.now() + answerMs;
-          while (!(answer = server.since(mark, name).at(-1)) && Date.now() < again) await pause(100);
-        }
-      }
+      const answer = await hear(mark, name);
       await app.shot(`return-${name}`);
       const was = before.get(name);
       const verdict = verdictOf({ before: was, answer, kind: server.page(name).kind });
@@ -310,27 +326,44 @@ export async function run(app, { subjects = SUBJECTS, expect = "any", waitMs, wa
           `        after the return:  server saw ${serverSaw(server.facts(name))}\n` +
           `        Ardia said: ${reasons().get(tabs.get(name))?.join("; ") ?? "nothing about this tab"}`,
       );
+      table.push(tableRow({ name, label, slept: asleepSince.has(name), verdict, answer, reason: reasons().get(tabs.get(name))?.join("; "), want, wrong }));
     }
     server.releaseUploads();
     const uploads = Date.now() + 60_000;
     while (subjects.some(({ name }) => server.facts(name).upload?.open) && Date.now() < uploads) await pause(200);
     for (const { name } of subjects) if (server.facts(name).upload) print(`        ${name} without the brake: ${serverSaw(server.facts(name))}`);
 
-    await open(MENU_PAGE.name);
-    await use(MENU_PAGE.name);
-    await app.activate(tabs.get(front));
-    await until(() => server.reports(MENU_PAGE.name, "hidden").at(-1), 30_000, "the page for Sleep Tab was never hidden");
-    if (!server.facts(MENU_PAGE.name).socket?.open) throw new NoResult("the page for Sleep Tab has no open socket");
-    const outcome = await app.sleep(tabs.get(MENU_PAGE.name));
-    const closed = Date.now() + menuMs;
-    while (server.facts(MENU_PAGE.name).socket.open && Date.now() < closed) await pause(100);
-    const slept = !server.facts(MENU_PAGE.name).socket.open && (await row(MENU_PAGE.name))?.page === "asleep";
-    if (!slept) failures += 1;
-    print(
-      `${slept ? "SLEPT" : "AWAKE"} ${MENU_PAGE.name.padEnd(12)} Sleep Tab on a page with an open socket${slept ? ", as expected" : ", NOT AS EXPECTED: it must sleep"}\n` +
-        `        Ardia answered "${outcome}"; tab ${(await row(MENU_PAGE.name))?.page}; server saw ${serverSaw(server.facts(MENU_PAGE.name))}\n` +
-        `        Ardia said: ${reasons().get(tabs.get(MENU_PAGE.name))?.join("; ") ?? "nothing about this tab"}`,
-    );
+    for (const { name, kind, what } of MENU_PAGES) {
+      await open(name);
+      await use(name);
+      await app.activate(tabs.get(front));
+      const was = await until(() => server.reports(name, "hidden").findLast((report) => report.id === started.get(name).id), 30_000, `${name} was never hidden`);
+      if (kind === "socket" && !server.facts(name).socket?.open) throw new NoResult(`${name} has no open socket`);
+      const outcome = await app.sleep(tabs.get(name));
+      const closed = Date.now() + menuMs;
+      const isAsleep = async () => (await row(name))?.page === "asleep" && !server.facts(name).socket?.open;
+      let slept = await isAsleep();
+      while (!slept && Date.now() < closed) {
+        await pause(Math.min(500, menuMs / 4));
+        slept = await isAsleep();
+      }
+      const page = (await row(name))?.page;
+      const saw = serverSaw(server.facts(name));
+      if (!slept) failures += 1;
+      const mark = server.mark();
+      await app.activate(tabs.get(name));
+      const answer = await hear(mark, name);
+      await app.shot(`return-${name}`);
+      const verdict = verdictOf({ before: was, answer, kind });
+      const reason = reasons().get(tabs.get(name))?.join("; ");
+      print(
+        `${slept ? "SLEPT" : "AWAKE"} ${name.padEnd(12)} Sleep Tab on ${what}${slept ? ", as expected" : ", NOT AS EXPECTED: it must sleep"}\n` +
+          `        Ardia answered "${outcome}"; tab ${page}; server saw ${saw}\n` +
+          `        opened again: ${was.id} "${was.state}" -> ${answer ? `${answer.id} "${answer.state}"` : `no answer, the tab shows "${(await row(name))?.title ?? "?"}"`}\n` +
+          `        Ardia said: ${reason ?? "nothing about this tab"}`,
+      );
+      table.push(tableRow({ name, label, slept, verdict, answer, reason, want: "asleep", wrong: !slept }));
+    }
 
     if (watchMs > 0) {
       await app.activate(tabs.get(front));
@@ -346,6 +379,10 @@ export async function run(app, { subjects = SUBJECTS, expect = "any", waitMs, wa
       `CLICKS  ${beats.sent} in the front page, one every ${beatMs / 1000} s; ${beats.missed ? `the next one was due ${beats.missed} times before the last was handled` : "each handled before the next was due"}` +
         `${slowest ? `; the slowest, number ${slowest.beat}, took ${slowest.took} ms` : ""}`,
     );
+    print("\n| Case | App | Stayed awake or slept | Work | What the app logged | As expected |\n| --- | --- | --- | --- | --- | --- |");
+    for (const line of table) print(line);
+    print(`| draft, after Ardia restarts | ${label} | not tested | not tested | | |`);
+    if (!proven) print("The table proves nothing: not every ordinary page went to sleep.");
     return { code: !proven ? 3 : failures ? 1 : 0, missed: beats.missed };
   } finally {
     await server.close();
@@ -375,7 +412,7 @@ function readings(pid) {
   return { state: /State:\s*(.*)/.exec(read(`${main}/status`))?.[1], syscall: read(`${main}/syscall`), wchan: read(`${main}/wchan`), schedstat: read(`${main}/schedstat`), stat: read(`${main}/stat`), load: read("/proc/loadavg"), memory: read("/proc/pressure/memory"), io: read("/proc/pressure/io") };
 }
 
-async function launch(options, smoke) {
+export async function launch(options, smoke) {
   const out = resolve(options.out);
   mkdirSync(join(out, "stuck"), { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "ardia-memory-saver-"));
@@ -453,6 +490,8 @@ async function launch(options, smoke) {
     const capture = () => smoke.captureX11Frame(display, frame);
     return {
       version: hello.version,
+      runtime: layout.runtime,
+      pids: () => family.pids(),
       settings: set,
       note,
       stop,
@@ -521,7 +560,7 @@ async function main() {
     app = await launch(options, smoke);
     const memory = totalmem();
     print(`ARDIA   ${app.version}, ${(memory / GIB).toFixed(1)} GiB of memory, settings ${JSON.stringify(app.settings)}`);
-    const result = await run(app, { expect: options.expect, waitMs: options.waitMinutes * 60_000, watchMs: options.watchMinutes * 60_000, beatMs: options.beatSeconds * 1_000, keep: keptOnMaximum(memory), print, note: app.note });
+    const result = await run(app, { expect: options.expect, waitMs: options.waitMinutes * 60_000, watchMs: options.watchMinutes * 60_000, beatMs: options.beatSeconds * 1_000, keep: keptOnMaximum(memory), label: options.label ?? app.version, print, note: app.note });
     code = result.code;
   } catch (error) {
     print(`NO RESULT  ${error instanceof NoResult ? error.message : error.stack}`);

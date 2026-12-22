@@ -7,7 +7,7 @@ import { SUBJECTS, colourArea, expected, keptOnMaximum, parseArgs, pause, run, s
 
 const PROTECTED = new Set(["edit", "receipt", "socket", "lock", "download"]);
 
-class FakeApp {
+export class FakeApp {
   constructor({ sleeps, sleepAfterMs = 150, deafMs = 0, menuSleeps = true }) {
     Object.assign(this, { sleeps, sleepAfterMs, deafMs, menuSleeps });
     this.rows = [];
@@ -149,6 +149,14 @@ test("a build without the fix loses every page", async () => {
   assert.match(seen.text, /LOST {2}untouched [\s\S]*?someone had used it: no/);
   assert.match(seen.text, /upload without the brake: .*cut off at \d+ of 16777216/);
   assert.match(seen.text, /Ardia said: slept: more tabs were awake than Memory Saver keeps/);
+  assert.equal(seen.verdicts["menu-receipt"], "SLEPT");
+  assert.match(seen.text, /SLEPT menu-receipt [\s\S]*?server saw GET 1, POST 1\n +opened again: \w+ "receipt" -> no answer, the tab shows "Confirm Form Resubmission"/);
+  for (const { name } of SUBJECTS) assert.match(seen.text, new RegExp(`^\\| ${name} \\| this build \\| slept \\| (lost|still there)`, "m"));
+  assert.match(seen.text, /^\| receipt \| this build \| slept \| lost: the page didn't come back by itself \| slept: more tabs/m);
+  assert.match(seen.text, /^\| draft \| this build \| slept \| still there \|/m);
+  assert.match(seen.text, /^\| menu-socket \| this build \| slept \| lost \| none logged \| yes \|$/m);
+  assert.match(seen.text, /^\| menu-receipt \| this build \| slept \| lost: /m);
+  assert.match(seen.text, /^\| draft, after Ardia restarts \| this build \| not tested/m);
 });
 
 test("a build with the fix keeps the pages in use and still puts the ordinary ones to sleep", async () => {
@@ -159,6 +167,8 @@ test("a build with the fix keeps the pages in use and still puts the ordinary on
   assert.match(seen.text, /KEPT {2}socket [\s\S]*?socket open/);
   assert.match(seen.text, /KEPT {2}lock [\s\S]*?lock still held/);
   assert.match(seen.text, /KEPT {2}download [\s\S]*?still open/);
+  assert.match(seen.text, /^\| edit \| this build \| stayed awake \| still there \| none logged \| yes \|$/m);
+  assert.match(seen.text, /^\| upload \| this build \| slept \| lost \| .* \| record only \|$/m);
 });
 
 test("one page that is lost, or one that wrongly stays awake, fails a run that expects the fix", async () => {
@@ -168,9 +178,11 @@ test("one page that is lost, or one that wrongly stays awake, fails a run that e
   const awake = await drive(new FakeApp({ sleeps: (name) => !PROTECTED.has(name) && name !== "untouched" }), { expect: "kept" });
   assert.equal(awake.code, 1);
   assert.match(awake.text, /KEPT {2}untouched .*NOT AS EXPECTED: wanted lost/);
-  const menu = await drive(new FakeApp({ sleeps: () => true, menuSleeps: false }), { expect: "lost" });
+  const menu = await drive(new FakeApp({ sleeps: (name) => !name.startsWith("menu"), menuSleeps: false }), { expect: "lost" });
   assert.equal(menu.code, 1);
   assert.equal(menu.verdicts["menu-socket"], "AWAKE");
+  assert.equal(menu.verdicts["menu-receipt"], "AWAKE");
+  assert.match(menu.text, /^\| menu-socket \| this build \| stayed awake \| still there \| none logged \| NO \|$/m);
 });
 
 test("an upload that is kept finishes once the brake is off", async () => {
