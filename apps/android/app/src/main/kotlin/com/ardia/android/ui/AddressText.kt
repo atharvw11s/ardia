@@ -19,22 +19,30 @@ internal class AddressText(start: String) {
         private set
     var preventInline by mutableStateOf(false)
         private set
+    var written by mutableStateOf(false)
+        private set
 
-    val typed get() = field.text.removePrefix(hidden)
+    val drawn get() = if (written) "" else completion
+    val typed get() = if (written) field.text.removeSuffix(completion) else field.text.removePrefix(hidden)
     val entered get() = typed + completion
-    val typedSelection get() = field.selection.let { TextRange((it.start - hidden.length).coerceAtLeast(0), (it.end - hidden.length).coerceAtLeast(0)) }
+    val typedSelection get() = shown(field.selection).coerceIn(0, typed.length)
 
     fun typedIn(next: TextFieldValue): String = next.text.removePrefix(hidden.commonPrefixWith(next.text))
 
     fun edit(next: TextFieldValue) {
-        if (completion.isNotEmpty() && lostItsLastLetter(next.text)) {
-            refuseCompletion()
-            return
+        val moved = next.selection != field.selection
+        if (drawn.isNotEmpty() && lostItsLastLetter(next.text)) return refuseCompletion()
+        if (drawn.isNotEmpty() && moved && next.text == field.text) {
+            val everything = !next.selection.collapsed && typed.length == shown(next.selection).length
+            return write(entered, if (everything) TextRange(0, entered.length) else shown(next.selection))
         }
         if (next.text != field.text) {
-            preventInline = next.text.length < field.text.length + completion.length && next.text.length <= field.text.length
+            preventInline = next.text.length < typed.length + hidden.length + completion.length && next.text.length <= typed.length + hidden.length
         }
-        if (next.text != field.text || next.selection != field.selection) completion = ""
+        if (next.text != field.text || moved) {
+            completion = ""
+            written = false
+        }
         if (!next.text.startsWith(hidden)) {
             hidden = hidden.commonPrefixWith(next.text)
             scoped = false
@@ -44,7 +52,15 @@ internal class AddressText(start: String) {
 
     fun replace(text: String) = write(text, TextRange(text.length))
 
-    fun useCompletion(cursor: TextRange) = write(entered, cursor.coerceIn(0, entered.length))
+    fun writeCompletion() {
+        if (written) return
+        val (typed, found) = typed to completion
+        write(typed + found, TextRange(typed.length, typed.length + found.length))
+        completion = found
+        written = true
+    }
+
+    fun moveCursor(to: Int) = edit(field.copy(selection = TextRange(to.coerceIn(0, field.text.length))))
 
     fun refuseCompletion() {
         completion = ""
@@ -55,6 +71,7 @@ internal class AddressText(start: String) {
         hidden = from.text
         scoped = true
         completion = ""
+        written = false
         field = from.copy(selection = TextRange(from.text.length))
     }
 
@@ -64,6 +81,7 @@ internal class AddressText(start: String) {
 
     fun complete(query: String, found: String): Boolean {
         if (query != typed) return false
+        if (written) return true
         val cursorAtEnd = field.selection == TextRange(field.text.length)
         completion = if (!cursorAtEnd || preventInline || query.endsWith(' ')) "" else found
         return true
@@ -73,8 +91,11 @@ internal class AddressText(start: String) {
         hidden = ""
         scoped = false
         completion = ""
+        written = false
         field = TextFieldValue(text, cursor)
     }
+
+    private fun shown(range: TextRange) = TextRange((range.start - hidden.length).coerceAtLeast(0), (range.end - hidden.length).coerceAtLeast(0))
 
     private fun lostItsLastLetter(next: String): Boolean {
         val text = field.text

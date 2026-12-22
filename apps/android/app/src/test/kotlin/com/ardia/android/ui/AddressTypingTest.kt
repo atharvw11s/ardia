@@ -1,6 +1,8 @@
 package com.ardia.android.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -12,6 +14,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -62,18 +65,21 @@ class AddressTypingTest {
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
 
-    private fun openField() {
-        KeyboardConnection.restarts = 0
+    private fun openField() = show { modifier ->
+        AddressField(
+            address,
+            onEdit = { next -> if (SearchScopeRules.keywordBeforeSpace(address.typed, address.typedIn(next)) == "yt") address.startScope(next) else address.edit(next) },
+            onGo = {},
+            modifier = modifier,
+        )
+    }
+
+    private fun show(field: @Composable (Modifier) -> Unit) {
         KeyboardConnection.current = null
         activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             val focus = remember { FocusRequester() }
-            AddressField(
-                address,
-                onEdit = { next -> if (SearchScopeRules.keywordBeforeSpace(address.typed, address.typedIn(next)) == "yt") address.startScope(next) else address.edit(next) },
-                onGo = {},
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
+            field(Modifier.fillMaxWidth().focusRequester(focus))
             LaunchedEffect(Unit) { focus.requestFocus() }
         }
         settle()
@@ -159,6 +165,10 @@ class AddressTypingTest {
         tapLetter(6)
         assertEquals("ex$long", address.field.text)
         assertTrue("cursor ${address.field.selection}", address.field.selection.collapsed && address.field.selection.start in 6..7)
+        complete(long)
+        touch(6, 700)
+        assertEquals("ex$long", address.field.text)
+        assertEquals("ex$long", address.typed)
         complete()
         tapLetter(6)
         assertEquals("", address.completion)
@@ -170,46 +180,96 @@ class AddressTypingTest {
         assertEquals("example.com.au", address.entered)
     }
 
-    private fun tapLetter(index: Int) {
+    private fun tapLetter(index: Int) = touch(index, 60)
+
+    private fun touch(index: Int, heldMs: Long, thenTo: Int = index) {
         val field = checkNotNull(activity.window.decorView.findFocus())
         val node = editableNode(field)
-        val layouts = mutableListOf<TextLayoutResult>()
-        checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(layouts)
+        val layout = mutableListOf<TextLayoutResult>().also { checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(it) }.single()
         val at = IntArray(2).also(field::getLocationInWindow)
-        val spot = layouts.single().getBoundingBox(index).center + node.positionInRoot + Offset(at[0].toFloat(), at[1].toFloat())
+        val last = layout.layoutInput.text.length - 1
+        fun spot(letter: Int) = layout.getBoundingBox(letter.coerceAtMost(last)).center +
+            node.positionInRoot + Offset(at[0].toFloat(), at[1].toFloat()) + Offset(if (letter > last) 40f else 0f, 0f)
         val down = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val touch = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, spot.x, spot.y, 0)
+        fun send(action: Int, letter: Int) {
+            val touch = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, spot(letter).x, spot(letter).y, 0)
             activity.dispatchTouchEvent(touch)
             touch.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, index)
+        if (heldMs > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(heldMs))
+        if (thenTo != index) {
+            send(MotionEvent.ACTION_MOVE, thenTo)
             settle()
+        }
+        send(MotionEvent.ACTION_UP, thenTo)
+        settle()
+        settle()
+    }
+
+    private data class Outcome(val text: String, val selection: TextRange, val typed: String, val copied: String?, val afterZ: String)
+
+    private val waysToUseACompletion: Map<String, () -> Unit> = buildMap {
+        val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        val alt = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        val moving = listOf(
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+        )
+        for ((name, meta) in mapOf("" to 0, "Shift " to shift, "Ctrl " to ctrl, "Ctrl Shift " to (ctrl or shift), "Alt " to alt)) {
+            for (key in moving + KeyEvent.KEYCODE_DEL + KeyEvent.KEYCODE_FORWARD_DEL) put(name + KeyEvent.keyCodeToString(key)) { press(key, meta) }
+        }
+        put("Ctrl Insert") { press(KeyEvent.KEYCODE_INSERT, ctrl) }
+        put("Shift twice left") { repeat(2) { press(KeyEvent.KEYCODE_DPAD_LEFT, shift) } }
+        put("Copy") { press(KeyEvent.KEYCODE_COPY) }
+        put("Cut") { press(KeyEvent.KEYCODE_CUT) }
+        put("keyboard selects everything") {
+            checkNotNull(KeyboardConnection.current).performContextMenuAction(android.R.id.selectAll)
+            settle()
+        }
+        put("keyboard moves the cursor") {
+            checkNotNull(KeyboardConnection.current).setSelection(1, 1)
+            settle()
+        }
+        for (letter in listOf(1, 6, 99)) {
+            put("tap at $letter") { touch(letter, 60) }
+            put("quick tap at $letter") { touch(letter, 0) }
+            put("long press at $letter") { touch(letter, 700) }
+        }
+        put("double tap at 6") { repeat(2) { touch(6, 30) } }
+        put("long press and drag from 6 to 9") { touch(6, 700, thenTo = 9) }
+    }
+
+    private fun outcomes(old: Boolean): Map<String, Outcome> {
+        val before = AddressIn110()
+        show { modifier -> if (old) AddressFieldIn110(before, modifier) else AddressField(address, onEdit = address::edit, onGo = {}, modifier = modifier) }
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        return waysToUseACompletion.mapValues { (name, use) ->
+            if (old) before.clear() else address.replace("")
+            settle()
+            type("ex") {}
+            if (old) before.complete("ex", "ample.com") else assertTrue(name, address.complete("ex", "ample.com"))
+            settle()
+            clipboard.setPrimaryClip(ClipData.newPlainText("", "nothing"))
+            use()
+            val field = if (old) before.field else address.field
+            val typed = if (old) before.typed else address.typed
+            val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+            type("z") {}
+            Outcome(field.text, field.selection, typed, copied, if (old) before.field.text else address.entered)
         }
     }
 
     @Test
-    fun keysDoWithACompletionWhatTheyDidWhenItWasSelectedText() {
-        openField()
-        val accepting = mapOf(
-            KeyEvent.KEYCODE_DPAD_RIGHT to TextRange(11),
-            KeyEvent.KEYCODE_MOVE_END to TextRange(11),
-            KeyEvent.KEYCODE_DPAD_DOWN to TextRange(11),
-            KeyEvent.KEYCODE_DPAD_LEFT to TextRange(2),
-            KeyEvent.KEYCODE_MOVE_HOME to TextRange(0),
-            KeyEvent.KEYCODE_DPAD_UP to TextRange(0),
-        )
-        for ((key, cursor) in accepting) {
-            complete()
-            press(key)
-            assertEquals(KeyEvent.keyCodeToString(key), "example.com" to cursor, address.field.text to address.field.selection)
-        }
-        complete()
-        press(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
-        assertEquals("example.com" to TextRange(0, 11), address.field.text to address.field.selection)
-        for (key in listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL)) {
-            complete()
-            press(key)
-            assertEquals(KeyEvent.keyCodeToString(key), "ex", address.entered)
-        }
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyKeyAndTouchUsesACompletionAsItDidIn110() {
+        val before = outcomes(old = true)
+        val now = outcomes(old = false)
+        val different = before.keys.filter { before[it] != now[it] }
+        assertEquals("different: $different", different.associateWith { before[it] }, different.associateWith { now[it] })
+        for (name in listOf("Copy", "Cut", "Ctrl Insert")) assertEquals(name, "ample.com", now.getValue(name).copied)
+        assertTrue(now.values.toSet().size > 10)
     }
 
     @Test
