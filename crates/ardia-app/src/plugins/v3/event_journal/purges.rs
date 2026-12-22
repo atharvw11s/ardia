@@ -95,8 +95,11 @@ pub fn on_disk_within(file: &Path, wait: Duration) -> bool {
 
 pub(super) fn forget(files: &[PathBuf]) {
     for file in files {
-        ardia_fs::durable::flush_path(file, LANDING_WAIT);
-        let _ = std::fs::remove_file(file);
+        if on_disk_within(file, LANDING_WAIT) {
+            let _ = std::fs::remove_file(file);
+        } else {
+            Purges::default().save_later(file);
+        }
     }
 }
 

@@ -271,6 +271,22 @@ fn a_purge_that_cannot_be_read_takes_every_address() {
 }
 
 #[test]
+fn a_forgotten_purge_whose_save_lands_late_takes_nothing() {
+    let browser = Browser::new("purge-late");
+    let gap = LaunchGap::open(&browser.store, browser.data.path());
+    let file = gap.purge_path().to_path_buf();
+    let refused = ardia_fs::durable::refuse_writes_to(&file);
+    browser.clear(OWN);
+    drop(gap);
+    forget(std::slice::from_ref(&file));
+    drop(refused);
+    assert!(on_disk_within(&file, Duration::from_secs(20)));
+    assert_eq!(browser.purge_files(), 1);
+    assert!(shows(&browser.journal(), OWN));
+    assert_eq!(browser.purge_files(), 0);
+}
+
+#[test]
 fn a_purge_stays_until_the_journal_is_rewritten() {
     let browser = Browser::new("purge-refused");
     browser.quit_before_the_plugins_arrive(|browser| browser.clear(OWN));
