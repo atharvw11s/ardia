@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 pub const SAVE_DELAY: Duration = Duration::from_millis(800);
 pub const COSMETIC_SAVE_DELAY: Duration = Duration::from_secs(10);
+pub const EDITS_BEFORE_WAITING: usize = 3;
 
 pub use ardia_sync_merge::now_ms;
 
@@ -493,6 +494,30 @@ impl BrowserStore {
         }
         self.deliver();
         Ok(())
+    }
+
+    pub fn edit<T>(
+        &self,
+        mut change: impl FnMut(&BrowserState) -> Option<(BrowserState, T)>,
+    ) -> Option<T> {
+        for attempt in 0..=EDITS_BEFORE_WAITING {
+            let stamp = self.stamp_now();
+            let holding = (attempt == EDITS_BEFORE_WAITING).then(|| self.shared.committing.lock());
+            let base = self.snapshot();
+            let (next, made) = change(&base)?;
+            let commit = holding.unwrap_or_else(|| self.shared.committing.lock());
+            if !self.admits() {
+                return None;
+            }
+            if !Arc::ptr_eq(&self.snapshot(), &base) {
+                continue;
+            }
+            self.install(&base, next, stamp);
+            drop(commit);
+            self.deliver();
+            return Some(made);
+        }
+        None
     }
 
     pub fn replace(&self, state: BrowserState) {

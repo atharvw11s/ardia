@@ -406,23 +406,30 @@ impl AppCoordinator {
         label: &str,
         imported: &BookmarkNode,
     ) -> Option<usize> {
-        let state = self.store.snapshot();
-        state.profile(profile.as_str())?;
-        let key = state.engine_profile(profile);
+        self.store.snapshot().profile(profile.as_str())?;
         let now = ardia_state::store::now_ms();
-        let mut made = self.imported_folders();
-        let mut next = (*state).clone();
-        let tree = std::sync::Arc::make_mut(
-            std::sync::Arc::make_mut(&mut next.bookmarks)
-                .entry(key.clone())
-                .or_insert_with(|| std::sync::Arc::new(BookmarkTree::new(&key, now))),
-        );
-        let merged = import_into_tree(tree, self.store.ids(), &mut made, imported, label, now);
-        if merged.links > 0 || merged.folders > 0 {
-            self.store.replace(next);
-        }
+        let known = self.imported_folders();
+        let mut unchanged = None;
+        let landed = self.store.edit(|state| {
+            state.profile(profile.as_str())?;
+            let key = state.engine_profile(profile);
+            let mut made = known.clone();
+            let mut next = state.clone();
+            let tree = std::sync::Arc::make_mut(
+                std::sync::Arc::make_mut(&mut next.bookmarks)
+                    .entry(key.clone())
+                    .or_insert_with(|| std::sync::Arc::new(BookmarkTree::new(&key, now))),
+            );
+            let merged = import_into_tree(tree, self.store.ids(), &mut made, imported, label, now);
+            if merged.links == 0 && merged.folders == 0 {
+                unchanged = Some((made, 0));
+                return None;
+            }
+            Some((next, (made, merged.links)))
+        });
+        let (made, links) = landed.or(unchanged)?;
         self.keep_imported_folders(made);
-        Some(merged.links)
+        Some(links)
     }
 }
 

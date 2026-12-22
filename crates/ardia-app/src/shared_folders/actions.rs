@@ -140,15 +140,15 @@ pub fn add_shared_folder(engine: &ActionContext, window: &ardia_state::WindowId)
     let window_id = window.clone();
     let made = engine
         .on_main(move |c| {
-            let s = store.snapshot();
-            let (next, group) = with_shared_group(
-                &s,
-                &window_id,
-                &name,
-                store.ids(),
-                ardia_state::store::now_ms(),
-            )?;
-            c.store.replace(next);
+            let group = store.edit(|s| {
+                with_shared_group(
+                    s,
+                    &window_id,
+                    &name,
+                    store.ids(),
+                    ardia_state::store::now_ms(),
+                )
+            })?;
             let key = c.store.snapshot().groups.get(&group)?.pin_key().to_owned();
             Some(key)
         })
